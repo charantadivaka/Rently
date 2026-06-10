@@ -1,0 +1,137 @@
+// Core Interfaces matching backend DTOs
+
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  phone?: string;
+  role: 'OWNER' | 'RENTER' | 'BOTH' | 'ADMIN';
+  profilePicUrl?: string;
+  aadhaarVerified: boolean;
+  dlVerified: boolean;
+  walletBalance?: number;
+  avgRating?: number;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  refreshToken: string;
+  tokenType: string;
+  expiresIn: number;
+  user: User;
+}
+
+export interface Vehicle {
+  id: number;
+  owner: User;
+  vehicleType: VehicleType;
+  brand: string;
+  model: string;
+  year: number;
+  color: string;
+  basePricePerHour: number;
+  securityDeposit: number;
+  locationAddress: string;
+  locationLat: number;
+  locationLng: number;
+  fuelType: string;
+  transmission: string;
+  seatingCapacity: number;
+  description: string;
+  available: boolean;
+  avgRating: number;
+  totalTrips: number;
+  mediaList: VehicleMedia[];
+  insuranceValidUntil?: string;
+}
+
+export interface VehicleMedia {
+  id: number;
+  url: string;
+  mediaType: 'IMAGE' | 'VIDEO';
+  angleTag?: string;
+  primary: boolean;
+}
+
+export type VehicleType = 'BIKE' | 'SCOOTER' | 'CAR' | 'SUV' | 'EV';
+
+export interface Booking {
+  id: number;
+  bookingCode: string;
+  status: BookingStatus;
+  startTime: string;
+  endTime: string;
+  totalHours: number;
+  baseAmount: number;
+  platformFee: number;
+  securityDeposit: number;
+  totalAmount: number;
+  ownerPayout?: number;
+  pickupLocation?: string;
+  dropoffLocation?: string;
+  vehicle: VehicleSummary;
+  owner: UserSummary;
+  createdAt?: string;
+}
+
+export type BookingStatus =
+  'PENDING' | 'CONFIRMED' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED' | 'DISPUTED';
+
+export interface VehicleSummary {
+  id: number;
+  brand: string;
+  model: string;
+  vehicleType: string;
+  primaryImageUrl?: string;
+}
+
+export interface UserSummary {
+  id: number;
+  name: string;
+  profilePicUrl?: string;
+  avgRating: number;
+}
+
+export interface ChatRoom {
+  id: number;
+  booking: { id: number; bookingCode: string };
+  owner: UserSummary;
+  renter: UserSummary;
+  active: boolean;
+}
+
+export interface Message {
+  id: number;
+  roomId: number;
+  senderId: number;
+  senderName: string;
+  content: string;
+  read: boolean;
+  sentAt: string;
+}
+
+export interface GpsPing {
+  bookingId: number;
+  lat: number;
+  lng: number;
+  speedKmph?: number;
+}
+
+export interface SosEvent {
+  id: number;
+  bookingId: number;
+  lat: number;
+  lng: number;
+  status: 'ACTIVE' | 'RESOLVED';
+  triggeredBy: string;
+}
+
+export interface PageResponse<T> {
+  content: T[];
+  totalElements: number;
+  totalPages: number;
+  size: number;
+  number: number;
+}

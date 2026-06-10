@@ -1,0 +1,107 @@
+import { Injectable } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { environment } from '../../../environments/environment';
+import {
+  Booking, BookingStatus, ChatRoom, Message, PageResponse,
+  SosEvent, Vehicle, GpsPing
+} from '../models/models';
+
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private readonly BASE = environment.apiUrl;
+
+  constructor(private http: HttpClient) {}
+
+  // ── Vehicles ──────────────────────────────────────────────
+  searchVehicles(params: { type?: string; minPrice?: number; maxPrice?: number; page?: number; size?: number }): Observable<PageResponse<Vehicle>> {
+    let p = new HttpParams();
+    Object.entries(params).forEach(([k, v]) => { if (v !== undefined) p = p.set(k, v); });
+    return this.http.get<PageResponse<Vehicle>>(`${this.BASE}/vehicles/search`, { params: p });
+  }
+
+  getNearbyVehicles(lat: number, lng: number, radius = 10): Observable<Vehicle[]> {
+    const params = new HttpParams().set('lat', lat).set('lng', lng).set('radius', radius);
+    return this.http.get<Vehicle[]>(`${this.BASE}/vehicles/nearby`, { params });
+  }
+
+  getVehicle(id: number): Observable<Vehicle> {
+    return this.http.get<Vehicle>(`${this.BASE}/vehicles/${id}`);
+  }
+
+  // ── Bookings ──────────────────────────────────────────────
+  createBooking(payload: {
+    vehicleId: number;
+    startTime: string;
+    endTime: string;
+    pickupLocation?: string;
+  }): Observable<Booking> {
+    return this.http.post<Booking>(`${this.BASE}/bookings`, payload);
+  }
+
+  confirmBooking(id: number): Observable<Booking> {
+    return this.http.put<Booking>(`${this.BASE}/bookings/${id}/confirm`, {});
+  }
+
+  startRide(id: number): Observable<Booking> {
+    return this.http.put<Booking>(`${this.BASE}/bookings/${id}/start`, {});
+  }
+
+  completeRide(id: number): Observable<Booking> {
+    return this.http.put<Booking>(`${this.BASE}/bookings/${id}/complete`, {});
+  }
+
+  cancelBooking(id: number, reason?: string): Observable<Booking> {
+    return this.http.put<Booking>(`${this.BASE}/bookings/${id}/cancel`, {}, { params: reason ? { reason } : {} });
+  }
+
+  getMyRentals(page = 0, size = 10): Observable<PageResponse<Booking>> {
+    const params = new HttpParams().set('page', page).set('size', size);
+    return this.http.get<PageResponse<Booking>>(`${this.BASE}/bookings/my-rentals`, { params });
+  }
+
+  getMyListings(page = 0, size = 10): Observable<PageResponse<Booking>> {
+    const params = new HttpParams().set('page', page).set('size', size);
+    return this.http.get<PageResponse<Booking>>(`${this.BASE}/bookings/my-listings`, { params });
+  }
+
+  // ── Chat ──────────────────────────────────────────────────
+  getChatRooms(): Observable<ChatRoom[]> {
+    return this.http.get<ChatRoom[]>(`${this.BASE}/chat/rooms`);
+  }
+
+  getMessages(roomId: number, page = 0): Observable<PageResponse<Message>> {
+    const params = new HttpParams().set('page', page).set('size', 30);
+    return this.http.get<PageResponse<Message>>(`${this.BASE}/chat/rooms/${roomId}/messages`, { params });
+  }
+
+  sendMessage(roomId: number, content: string): Observable<Message> {
+    return this.http.post<Message>(`${this.BASE}/chat/rooms/${roomId}/messages`, { roomId, content });
+  }
+
+  // ── Tracking ──────────────────────────────────────────────
+  sendGpsPing(ping: GpsPing): Observable<void> {
+    return this.http.post<void>(`${this.BASE}/tracking/ping`, ping);
+  }
+
+  getLiveLocation(bookingId: number): Observable<any> {
+    return this.http.get<any>(`${this.BASE}/tracking/${bookingId}/live`);
+  }
+
+  triggerSos(payload: { bookingId: number; lat: number; lng: number; description?: string }): Observable<SosEvent> {
+    return this.http.post<SosEvent>(`${this.BASE}/tracking/sos`, payload);
+  }
+
+  // ── Inspections ───────────────────────────────────────────
+  submitInspection(bookingId: number, type: 'PRE' | 'POST', formData: FormData): Observable<any> {
+    return this.http.post<any>(`${this.BASE}/inspections/${bookingId}/${type}`, formData);
+  }
+
+  signInspection(inspectionId: number): Observable<void> {
+    return this.http.put<void>(`${this.BASE}/inspections/${inspectionId}/sign`, {});
+  }
+
+  getBookingInspections(bookingId: number): Observable<any[]> {
+    return this.http.get<any[]>(`${this.BASE}/inspections/booking/${bookingId}`);
+  }
+}

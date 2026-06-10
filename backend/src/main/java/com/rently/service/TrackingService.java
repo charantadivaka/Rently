@@ -1,0 +1,144 @@
+package com.rently.service;
+
+import com.rently.dto.tracking.GpsPingRequest;
+import com.rently.dto.tracking.SosRequest;
+import com.rently.exception.BusinessException;
+import com.rently.exception.ResourceNotFoundException;
+import com.rently.model.Booking;
+import com.rently.model.SosEvent;
+import com.rently.model.User;
+import com.rently.model.enums.BookingStatus;
+import com.rently.repository.BookingRepository;
+import com.rently.repository.SosEventRepository;
+import com.rently.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class TrackingService {
+
+    private final BookingRepository bookingRepository;
+    private final SosEventRepository sosEventRepository;
+    private final UserRepository userRepository;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final RedisTemplate<String, Object> redisTemplate;
+    private final NotificationService notificationService;
+
+    private static final String TRACKING_KEY = "tracking:%d";
+    private static final Duration TRACKING_TTL = Duration.ofMinutes(5);
+
+    public void recordPing(GpsPingRequest req, String renterEmail) {
+        Booking booking = bookingRepository.findById(req.getBookingId())
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", req.getBookingId()));
+
+        if (booking.getStatus() != BookingStatus.ACTIVE) {
+            throw new BusinessException("Ride is not active");
+        }
+
+        // Store latest position in Redis
+        Map<String, Object> locationData = new HashMap<>();
+        locationData.put("lat", req.getLat());
+        locationData.put("lng", req.getLng());
+        locationData.put("speed", req.getSpeedKmph());
+        locationData.put("timestamp", System.currentTimeMillis());
+
+        String key = String.format(TRACKING_KEY, req.getBookingId());
+        redisTemplate.opsForValue().set(key, locationData, TRACKING_TTL);
+
+        // Broadcast to WebSocket subscribers (owner watching live)
+        messagingTemplate.convertAndSend("/topic/tracking/" + req.getBookingId(), locationData);
+
+        log.debug("GPS ping recorded for booking {}: lat={}, lng={}", req.getBookingId(), req.getLat(), req.getLng());
+    }
+
+    public Map<String, Object> getLiveLocation(Long bookingId) {
+        String key = String.format(TRACKING_KEY, bookingId);
+        Object location = redisTemplate.opsForValue().get(key);
+        if (location == null) {
+            throw new ResourceNotFoundException("No live location available for booking " + bookingId);
+        }
+        return (Map<String, Object>) location;
+    }
+
+    @Transactional
+    public SosEvent triggerSos(SosRequest req, String userEmail) {
+        User triggeredBy = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new BusinessException("User not found"));
+
+        Booking booking = bookingRepository.findById(req.getBookingId())
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", req.getBookingId()));
+
+        // Check if SOS already active for this booking
+        if (sosEventRepository.findByBookingIdAndStatus(req.getBookingId(), "ACTIVE").isPresent()) {
+            throw new BusinessException("SOS already active for this booking");
+        }
+
+        SosEvent sos = SosEvent.builder()
+                .booking(booking)
+                .triggeredBy(triggeredBy)
+                .lat(req.getLat())
+                .lng(req.getLng())
+                .address(req.getAddress())
+                .description(req.getDescription())
+                .status("ACTIVE")
+                .build();
+
+        SosEvent saved = sosEventRepository.save(sos);
+
+        // Mark SOS in Redis for instant visibility
+        redisTemplate.opsForValue().set("sos:active:" + req.getBookingId(), "true", Duration.ofHours(1));
+
+        // Alert owner + platform admin via WebSocket
+        messagingTemplate.convertAndSend("/topic/sos/" + req.getBookingId(), Map.of(
+                "bookingId", req.getBookingId(),
+                "lat", req.getLat(),
+                "lng", req.getLng(),
+                "triggeredBy", triggeredBy.getName(),
+                "status", "ACTIVE"
+        ));
+
+        // Send SMS to emergency contact
+        String emergencyPhone = triggeredBy.getEmergencyContactPhone();
+        if (emergencyPhone != null && !emergencyPhone.isBlank()) {
+            notificationService.sendSosSmS(
+                    emergencyPhone,
+                    triggeredBy.getEmergencyContactName(),
+                    triggeredBy.getName(),
+                    req.getLat(), req.getLng()
+            );
+            saved.setEmergencyContactNotified(true);
+            sosEventRepository.save(saved);
+        }
+
+        log.warn("🆘 SOS triggered by {} for booking {}", triggeredBy.getName(), req.getBookingId());
+        return saved;
+    }
+
+    @Transactional
+    public void resolveSos(Long sosId, String adminEmail) {
+        SosEvent sos = sosEventRepository.findById(sosId)
+                .orElseThrow(() -> new ResourceNotFoundException("SosEvent", sosId));
+
+        sos.setStatus("RESOLVED");
+        sos.setResolvedAt(LocalDateTime.now());
+        sosEventRepository.save(sos);
+
+        // Remove from Redis
+        redisTemplate.delete("sos:active:" + sos.getBooking().getId());
+
+        messagingTemplate.convertAndSend("/topic/sos/" + sos.getBooking().getId(),
+                Map.of("bookingId", sos.getBooking().getId(), "status", "RESOLVED"));
+    }
+}

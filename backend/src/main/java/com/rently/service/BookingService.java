@@ -1,0 +1,248 @@
+package com.rently.service;
+
+import com.rently.dto.booking.BookingRequest;
+import com.rently.dto.booking.BookingResponse;
+import com.rently.exception.BusinessException;
+import com.rently.exception.ResourceNotFoundException;
+import com.rently.model.Booking;
+import com.rently.model.User;
+import com.rently.model.Vehicle;
+import com.rently.model.VehicleMedia;
+import com.rently.model.enums.BookingStatus;
+import com.rently.repository.BookingRepository;
+import com.rently.repository.UserRepository;
+import com.rently.repository.VehicleRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class BookingService {
+
+    private static final BigDecimal PLATFORM_FEE_PERCENT = new BigDecimal("0.15"); // 15%
+
+    private final BookingRepository bookingRepository;
+    private final VehicleRepository vehicleRepository;
+    private final UserRepository userRepository;
+    private final ChatService chatService;
+    private final NotificationService notificationService;
+
+    @Transactional
+    public BookingResponse createBooking(BookingRequest req, String renterEmail) {
+        User renter = userRepository.findByEmail(renterEmail)
+                .orElseThrow(() -> new BusinessException("User not found"));
+
+        Vehicle vehicle = vehicleRepository.findById(req.getVehicleId())
+                .orElseThrow(() -> new ResourceNotFoundException("Vehicle", req.getVehicleId()));
+
+        if (!vehicle.isAvailable()) {
+            throw new BusinessException("Vehicle is not available for rental");
+        }
+
+        if (vehicle.getOwner().getId().equals(renter.getId())) {
+            throw new BusinessException("Cannot book your own vehicle");
+        }
+
+        if (req.getStartTime().isAfter(req.getEndTime())) {
+            throw new BusinessException("Start time must be before end time");
+        }
+
+        if (bookingRepository.existsConflictingBooking(vehicle.getId(), req.getStartTime(), req.getEndTime())) {
+            throw new BusinessException("Vehicle is already booked for the selected time slot");
+        }
+
+        // Calculate pricing
+        long minutes = Duration.between(req.getStartTime(), req.getEndTime()).toMinutes();
+        BigDecimal hours = BigDecimal.valueOf(minutes).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
+        BigDecimal baseAmount = vehicle.getBasePricePerHour().multiply(hours).setScale(2, RoundingMode.HALF_UP);
+        
+        // Surge Pricing: Add 15% if start or end is on a weekend
+        java.time.DayOfWeek startDay = req.getStartTime().getDayOfWeek();
+        java.time.DayOfWeek endDay = req.getEndTime().getDayOfWeek();
+        if (startDay == java.time.DayOfWeek.SATURDAY || startDay == java.time.DayOfWeek.SUNDAY ||
+            endDay == java.time.DayOfWeek.SATURDAY || endDay == java.time.DayOfWeek.SUNDAY) {
+            BigDecimal surgeMultiplier = new BigDecimal("1.15");
+            baseAmount = baseAmount.multiply(surgeMultiplier).setScale(2, RoundingMode.HALF_UP);
+            log.info("Surge pricing applied for weekend booking: {}", vehicle.getId());
+        }
+
+        BigDecimal platformFee = baseAmount.multiply(PLATFORM_FEE_PERCENT).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalAmount = baseAmount.add(platformFee).add(vehicle.getSecurityDeposit());
+
+        Booking booking = Booking.builder()
+                .bookingCode(generateBookingCode())
+                .vehicle(vehicle)
+                .renter(renter)
+                .owner(vehicle.getOwner())
+                .status(BookingStatus.PENDING)
+                .startTime(req.getStartTime())
+                .endTime(req.getEndTime())
+                .totalHours(hours)
+                .baseAmount(baseAmount)
+                .platformFee(platformFee)
+                .securityDeposit(vehicle.getSecurityDeposit())
+                .totalAmount(totalAmount)
+                .ownerPayout(baseAmount.subtract(platformFee).setScale(2, RoundingMode.HALF_UP))
+                .pickupLocation(req.getPickupLocation())
+                .dropoffLocation(req.getDropoffLocation())
+                .build();
+
+        Booking saved = bookingRepository.save(booking);
+
+        // Create chat room for this booking
+        chatService.createRoomForBooking(saved);
+
+        // Notify owner
+        notificationService.notifyNewBooking(saved);
+
+        log.info("Booking created: {} for vehicle {} by renter {}", saved.getBookingCode(), vehicle.getId(), renter.getId());
+        return toResponse(saved);
+    }
+
+    @Transactional
+    public BookingResponse confirmBooking(Long bookingId, String ownerEmail) {
+        Booking booking = getAndValidateOwnerAccess(bookingId, ownerEmail);
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new BusinessException("Booking is not in PENDING state");
+        }
+        booking.setStatus(BookingStatus.CONFIRMED);
+        Booking updated = bookingRepository.save(booking);
+        notificationService.notifyBookingConfirmed(updated);
+        return toResponse(updated);
+    }
+
+    @Transactional
+    public BookingResponse startRide(Long bookingId, String renterEmail) {
+        Booking booking = getAndValidateRenterAccess(bookingId, renterEmail);
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new BusinessException("Booking must be CONFIRMED before starting ride");
+        }
+        booking.setStatus(BookingStatus.ACTIVE);
+        Booking updated = bookingRepository.save(booking);
+        notificationService.notifyRideStarted(updated);
+        return toResponse(updated);
+    }
+
+    @Transactional
+    public BookingResponse completeRide(Long bookingId, String ownerEmail) {
+        Booking booking = getAndValidateOwnerAccess(bookingId, ownerEmail);
+        if (booking.getStatus() != BookingStatus.ACTIVE) {
+            throw new BusinessException("Booking must be ACTIVE to complete");
+        }
+        booking.setStatus(BookingStatus.COMPLETED);
+        Booking updated = bookingRepository.save(booking);
+
+        // Update vehicle stats
+        Vehicle vehicle = updated.getVehicle();
+        vehicle.setTotalTrips(vehicle.getTotalTrips() + 1);
+        vehicleRepository.save(vehicle);
+
+        notificationService.notifyRideCompleted(updated);
+        return toResponse(updated);
+    }
+
+    @Transactional
+    public BookingResponse cancelBooking(Long bookingId, String userEmail, String reason) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
+
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new BusinessException("User not found"));
+
+        boolean isRenter = booking.getRenter().getId().equals(user.getId());
+        boolean isOwner = booking.getOwner().getId().equals(user.getId());
+
+        if (!isRenter && !isOwner) {
+            throw new BusinessException("Not authorized to cancel this booking");
+        }
+
+        if (booking.getStatus() == BookingStatus.ACTIVE || booking.getStatus() == BookingStatus.COMPLETED) {
+            throw new BusinessException("Cannot cancel a booking that is ACTIVE or COMPLETED");
+        }
+
+        booking.setStatus(BookingStatus.CANCELLED);
+        booking.setCancellationReason(reason);
+        booking.setCancelledAt(LocalDateTime.now());
+        return toResponse(bookingRepository.save(booking));
+    }
+
+    public Page<BookingResponse> getRenterBookings(String email, Pageable pageable) {
+        User user = userRepository.findByEmail(email).orElseThrow();
+        return bookingRepository.findByRenterIdOrderByCreatedAtDesc(user.getId(), pageable).map(this::toResponse);
+    }
+
+    public Page<BookingResponse> getOwnerBookings(String email, Pageable pageable) {
+        User user = userRepository.findByEmail(email).orElseThrow();
+        return bookingRepository.findByOwnerIdOrderByCreatedAtDesc(user.getId(), pageable).map(this::toResponse);
+    }
+
+    // --- Helpers ---
+
+    private Booking getAndValidateOwnerAccess(Long bookingId, String ownerEmail) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
+        User owner = userRepository.findByEmail(ownerEmail).orElseThrow();
+        if (!booking.getOwner().getId().equals(owner.getId())) {
+            throw new BusinessException("Not authorized for this booking");
+        }
+        return booking;
+    }
+
+    private Booking getAndValidateRenterAccess(Long bookingId, String renterEmail) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
+        User renter = userRepository.findByEmail(renterEmail).orElseThrow();
+        if (!booking.getRenter().getId().equals(renter.getId())) {
+            throw new BusinessException("Not authorized for this booking");
+        }
+        return booking;
+    }
+
+    private String generateBookingCode() {
+        return "RNT-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+    }
+
+    private BookingResponse toResponse(Booking b) {
+        String primaryImg = b.getVehicle().getMediaList().stream()
+                .filter(VehicleMedia::isPrimary).map(VehicleMedia::getUrl)
+                .findFirst().orElse(null);
+
+        return BookingResponse.builder()
+                .id(b.getId())
+                .bookingCode(b.getBookingCode())
+                .status(b.getStatus().name())
+                .startTime(b.getStartTime())
+                .endTime(b.getEndTime())
+                .totalHours(b.getTotalHours())
+                .baseAmount(b.getBaseAmount())
+                .platformFee(b.getPlatformFee())
+                .securityDeposit(b.getSecurityDeposit())
+                .totalAmount(b.getTotalAmount())
+                .pickupLocation(b.getPickupLocation())
+                .vehicle(BookingResponse.VehicleSummary.builder()
+                        .id(b.getVehicle().getId())
+                        .brand(b.getVehicle().getBrand())
+                        .model(b.getVehicle().getModel())
+                        .vehicleType(b.getVehicle().getVehicleType().name())
+                        .primaryImageUrl(primaryImg)
+                        .build())
+                .owner(BookingResponse.UserSummary.builder()
+                        .id(b.getOwner().getId())
+                        .name(b.getOwner().getName())
+                        .profilePicUrl(b.getOwner().getProfilePicUrl())
+                        .avgRating(b.getOwner().getAvgRating().doubleValue())
+                        .build())
+                .build();
+    }
+}

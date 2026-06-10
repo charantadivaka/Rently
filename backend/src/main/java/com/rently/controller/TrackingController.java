@@ -1,0 +1,66 @@
+package com.rently.controller;
+
+import com.rently.dto.tracking.GpsPingRequest;
+import com.rently.dto.tracking.SosRequest;
+import com.rently.model.SosEvent;
+import com.rently.service.TrackingService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.handler.annotation.MessageMapping;
+import org.springframework.messaging.handler.annotation.Payload;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.*;
+
+import java.security.Principal;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/v1/tracking")
+@RequiredArgsConstructor
+@Tag(name = "Tracking & SOS", description = "Real-time GPS tracking and emergency SOS")
+public class TrackingController {
+
+    private final TrackingService trackingService;
+
+    @PostMapping("/ping")
+    @Operation(summary = "Send GPS location ping for active booking")
+    public ResponseEntity<Void> ping(
+            @Valid @RequestBody GpsPingRequest req,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        trackingService.recordPing(req, userDetails.getUsername());
+        return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/{bookingId}/live")
+    @Operation(summary = "Get current live location for a booking")
+    public ResponseEntity<Map<String, Object>> getLiveLocation(@PathVariable Long bookingId) {
+        return ResponseEntity.ok(trackingService.getLiveLocation(bookingId));
+    }
+
+    @PostMapping("/sos")
+    @Operation(summary = "Trigger SOS emergency alert")
+    public ResponseEntity<SosEvent> triggerSos(
+            @Valid @RequestBody SosRequest req,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(trackingService.triggerSos(req, userDetails.getUsername()));
+    }
+
+    @PutMapping("/sos/{sosId}/resolve")
+    @Operation(summary = "Resolve an active SOS event (admin only)")
+    public ResponseEntity<Void> resolveSos(
+            @PathVariable Long sosId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        trackingService.resolveSos(sosId, userDetails.getUsername());
+        return ResponseEntity.ok().build();
+    }
+
+    // WebSocket: Client sends GPS pings to /app/tracking.ping
+    @MessageMapping("/tracking.ping")
+    public void handleWebSocketPing(@Payload GpsPingRequest req, Principal principal) {
+        trackingService.recordPing(req, principal.getName());
+    }
+}
