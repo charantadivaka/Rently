@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+/dist/
+/.angular/
+/.cache/
+
+# Maven/Java build files
+**/target/
+*.class
+
+# Environment files
+.env
+.env.local
+.env.*.local
+*.env
+
+# IDEs and editors
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# OS files
+Thumbs.db
+.DS_Store

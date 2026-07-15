@@ -66,12 +66,12 @@ public class BookingService {
         long minutes = Duration.between(req.getStartTime(), req.getEndTime()).toMinutes();
         BigDecimal hours = BigDecimal.valueOf(minutes).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
         BigDecimal baseAmount = vehicle.getBasePricePerHour().multiply(hours).setScale(2, RoundingMode.HALF_UP);
-        
+
         // Surge Pricing: Add 15% if start or end is on a weekend
         java.time.DayOfWeek startDay = req.getStartTime().getDayOfWeek();
         java.time.DayOfWeek endDay = req.getEndTime().getDayOfWeek();
         if (startDay == java.time.DayOfWeek.SATURDAY || startDay == java.time.DayOfWeek.SUNDAY ||
-            endDay == java.time.DayOfWeek.SATURDAY || endDay == java.time.DayOfWeek.SUNDAY) {
+                endDay == java.time.DayOfWeek.SATURDAY || endDay == java.time.DayOfWeek.SUNDAY) {
             BigDecimal surgeMultiplier = new BigDecimal("1.15");
             baseAmount = baseAmount.multiply(surgeMultiplier).setScale(2, RoundingMode.HALF_UP);
             log.info("Surge pricing applied for weekend booking: {}", vehicle.getId());
@@ -106,7 +106,8 @@ public class BookingService {
         // Notify owner
         notificationService.notifyNewBooking(saved);
 
-        log.info("Booking created: {} for vehicle {} by renter {}", saved.getBookingCode(), vehicle.getId(), renter.getId());
+        log.info("Booking created: {} for vehicle {} by renter {}", saved.getBookingCode(), vehicle.getId(),
+                renter.getId());
         return toResponse(saved);
     }
 
@@ -187,6 +188,12 @@ public class BookingService {
         return bookingRepository.findByOwnerIdOrderByCreatedAtDesc(user.getId(), pageable).map(this::toResponse);
     }
 
+    public BookingResponse getBookingById(Long bookingId, String email) {
+        User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
+        Booking booking = getAndValidateAccess(bookingId, user.getId());
+        return toResponse(booking);
+    }
+
     // --- Helpers ---
 
     private Booking getAndValidateOwnerAccess(Long bookingId, String ownerEmail) {
@@ -204,6 +211,17 @@ public class BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
         User renter = userRepository.findByEmail(renterEmail).orElseThrow();
         if (!booking.getRenter().getId().equals(renter.getId())) {
+            throw new BusinessException("Not authorized for this booking");
+        }
+        return booking;
+    }
+
+    private Booking getAndValidateAccess(Long bookingId, Long userId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
+        boolean isRenter = booking.getRenter().getId().equals(userId);
+        boolean isOwner = booking.getOwner().getId().equals(userId);
+        if (!isRenter && !isOwner) {
             throw new BusinessException("Not authorized for this booking");
         }
         return booking;

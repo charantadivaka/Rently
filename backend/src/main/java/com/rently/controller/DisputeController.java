@@ -1,7 +1,7 @@
 package com.rently.controller;
 
 import com.rently.dto.dispute.DisputeRequest;
-import com.rently.model.Dispute;
+import com.rently.dto.dispute.DisputeResponse;
 import com.rently.service.DisputeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -15,48 +15,45 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/v1/disputes")
 @RequiredArgsConstructor
-@Tag(name = "Disputes", description = "Dispute resolution and ticketing system")
+@Tag(name = "Disputes", description = "Raise and manage booking disputes")
 public class DisputeController {
 
     private final DisputeService disputeService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'RENTER', 'BOTH')")
-    @Operation(summary = "Raise a new dispute")
-    public ResponseEntity<?> raiseDispute(
-            @Valid @RequestBody DisputeRequest req,
+    @Operation(summary = "Raise a new dispute for a booking")
+    public ResponseEntity<Void> raiseDispute(@Valid @RequestBody DisputeRequest req,
             @AuthenticationPrincipal UserDetails userDetails) {
         disputeService.raiseDispute(req, userDetails.getUsername());
-        return ResponseEntity.ok(Map.of("message", "Dispute raised successfully"));
+        return ResponseEntity.ok().build();
     }
 
-    @GetMapping("/me")
-    @PreAuthorize("hasAnyRole('OWNER', 'RENTER', 'BOTH')")
-    @Operation(summary = "Get my disputes")
-    public ResponseEntity<List<Dispute>> getMyDisputes(@AuthenticationPrincipal UserDetails userDetails) {
+    @GetMapping("/{id}")
+    @Operation(summary = "Get details of a single dispute")
+    public ResponseEntity<DisputeResponse> getDisputeById(@PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(disputeService.getDisputeById(id, userDetails.getUsername()));
+    }
+
+    @GetMapping("/my-disputes")
+    @Operation(summary = "Get all disputes raised by the current user")
+    public ResponseEntity<List<DisputeResponse>> getMyDisputes(
+            @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(disputeService.getMyDisputes(userDetails.getUsername()));
     }
 
-    @GetMapping("/pending")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Get all pending disputes (Admin only)")
-    public ResponseEntity<List<Dispute>> getPendingDisputes() {
-        return ResponseEntity.ok(disputeService.getAllPendingDisputes());
-    }
-
-    @PostMapping("/{id}/resolve")
+    @PutMapping("/{id}/resolve")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Resolve a dispute (Admin only)")
-    public ResponseEntity<?> resolveDispute(
-            @PathVariable Long id,
-            @RequestBody Map<String, String> payload,
+    public ResponseEntity<Void> resolveDispute(@PathVariable Long id,
+            @RequestBody Map<String, String> body,
             @AuthenticationPrincipal UserDetails userDetails) {
-        String resolution = payload.get("resolution");
-        disputeService.resolveDispute(id, resolution, userDetails.getUsername());
-        return ResponseEntity.ok(Map.of("message", "Dispute resolved successfully"));
+        disputeService.resolveDispute(id, body.get("resolution"), userDetails.getUsername());
+        return ResponseEntity.ok().build();
     }
 }

@@ -3,6 +3,7 @@ package com.rently.controller;
 import com.rently.dto.auth.AuthResponse;
 import com.rently.dto.auth.LoginRequest;
 import com.rently.dto.auth.RegisterRequest;
+import com.rently.dto.auth.RefreshTokenRequest;
 import com.rently.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,6 +33,12 @@ public class AuthController {
     @Operation(summary = "Login with email and password")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest req) {
         return ResponseEntity.ok(authService.login(req));
+    }
+
+    @PostMapping("/refresh")
+    @Operation(summary = "Refresh access token using refresh token")
+    public ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshTokenRequest req) {
+        return ResponseEntity.ok(authService.refresh(req));
     }
 
     @GetMapping("/me")

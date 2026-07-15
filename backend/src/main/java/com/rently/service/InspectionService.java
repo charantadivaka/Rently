@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -32,8 +33,7 @@ public class InspectionService {
     private final BookingRepository bookingRepository;
     private final UserRepository userRepository;
 
-    // Local file storage for dev (replace with S3 in production)
-    private static final String UPLOAD_DIR = "uploads/inspections/";
+    private static final String UPLOAD_DIR = "uploads/inspections";
 
     @Transactional
     public Inspection submitInspection(Long bookingId, String inspectionType,
@@ -75,7 +75,7 @@ public class InspectionService {
                 .build();
 
         // Save media files
-        Path uploadPath = Paths.get(UPLOAD_DIR + bookingId);
+        Path uploadPath = Paths.get(UPLOAD_DIR, bookingId.toString());
         Files.createDirectories(uploadPath);
 
         for (MultipartFile file : files) {
@@ -85,7 +85,7 @@ public class InspectionService {
 
             InspectionMedia media = InspectionMedia.builder()
                     .inspection(inspection)
-                    .url(UPLOAD_DIR + bookingId + "/" + filename)
+                    .url("/api/uploads/inspections/" + bookingId + "/" + filename)
                     .mediaType(file.getContentType() != null && file.getContentType().startsWith("video") ? "VIDEO" : "IMAGE")
                     .build();
             inspection.getMediaList().add(media);

@@ -4,7 +4,8 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   Booking, BookingStatus, ChatRoom, Message, PageResponse,
-  SosEvent, Vehicle, GpsPing
+  SosEvent, Vehicle, GpsPing,
+  ReviewRequest, DisputeRequest, DisputeResponse
 } from '../models/models';
 
 @Injectable({ providedIn: 'root' })
@@ -103,5 +104,33 @@ export class ApiService {
 
   getBookingInspections(bookingId: number): Observable<any[]> {
     return this.http.get<any[]>(`${this.BASE}/inspections/booking/${bookingId}`);
+  }
+
+  // ── KYC ───────────────────────────────────────────────────
+  uploadKycDocument(type: 'aadhaar' | 'dl', file: File): Observable<any> {
+    const formData = new FormData();
+    formData.append('document', file);
+    return this.http.post<any>(`${this.BASE}/kyc/${type}`, formData);
+  }
+
+  // ── Reviews & Disputes ────────────────────────────────────
+  submitReview(req: ReviewRequest): Observable<any> {
+    return this.http.post<any>(`${this.BASE}/reviews`, req);
+  }
+
+  raiseDispute(req: DisputeRequest): Observable<void> {
+    return this.http.post<void>(`${this.BASE}/disputes`, req);
+  }
+
+  getMyDisputes(): Observable<DisputeResponse[]> {
+    return this.http.get<DisputeResponse[]>(`${this.BASE}/disputes/my-disputes`);
+  }
+
+  getDisputeById(id: number): Observable<DisputeResponse> {
+    return this.http.get<DisputeResponse>(`${this.BASE}/disputes/${id}`);
+  }
+
+  resolveDispute(id: number, resolution: string): Observable<void> {
+    return this.http.put<void>(`${this.BASE}/disputes/${id}/resolve`, { resolution });
   }
 }

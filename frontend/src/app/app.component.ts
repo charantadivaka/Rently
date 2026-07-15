@@ -4,11 +4,12 @@ import { CommonModule } from '@angular/common';
 import { AuthService } from './core/services/auth.service';
 import { WebSocketService } from './core/services/websocket.service';
 import { User } from './core/models/models';
+import { ToastComponent } from './shared/components/toast/toast.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule, ToastComponent],
   template: `
     <nav class="navbar" *ngIf="!isAuthPage">
       <div class="container flex-between">
@@ -17,14 +18,32 @@ import { User } from './core/models/models';
           <span class="brand-name">Rently</span>
         </a>
 
-        <div class="nav-links">
-          <a routerLink="/vehicles" routerLinkActive="active" class="nav-link">Explore</a>
-          <a *ngIf="currentUser" routerLink="/dashboard" routerLinkActive="active" class="nav-link">Dashboard</a>
-          <a *ngIf="currentUser" routerLink="/chat" routerLinkActive="active" class="nav-link">
-            💬 Chat
-          </a>
-          <a *ngIf="isOwner" routerLink="/owner/dashboard" routerLinkActive="active" class="nav-link">My Vehicles</a>
-          <a *ngIf="isAdmin" routerLink="/admin/dashboard" class="nav-link">⚡ Admin</a>
+        <!-- Hamburger Menu Toggle (Mobile Only) -->
+        <button class="mobile-menu-btn" (click)="toggleMobileMenu()" *ngIf="!isAuthPage">
+          ☰
+        </button>
+
+        <div class="nav-links" [class.mobile-open]="mobileMenuOpen">
+          <a routerLink="/vehicles" routerLinkActive="active" class="nav-link" (click)="closeMobileMenu()">Explore</a>
+          <a *ngIf="currentUser" routerLink="/dashboard" routerLinkActive="active" class="nav-link" (click)="closeMobileMenu()">Dashboard</a>
+          <a *ngIf="currentUser" routerLink="/chat" routerLinkActive="active" class="nav-link" (click)="closeMobileMenu()">💬 Chat</a>
+          <a *ngIf="isOwner" routerLink="/owner/dashboard" routerLinkActive="active" class="nav-link" (click)="closeMobileMenu()">My Vehicles</a>
+          <a *ngIf="isAdmin" routerLink="/admin/dashboard" class="nav-link" (click)="closeMobileMenu()">⚡ Admin</a>
+          
+          <!-- Mobile Actions -->
+          <div class="mobile-actions" *ngIf="mobileMenuOpen">
+            <hr class="divider" />
+            <ng-container *ngIf="!currentUser">
+              <a routerLink="/auth/login" class="btn btn-ghost btn-sm" (click)="closeMobileMenu()">Login</a>
+              <a routerLink="/auth/register" class="btn btn-primary btn-sm" (click)="closeMobileMenu()">Get Started</a>
+            </ng-container>
+            <ng-container *ngIf="currentUser">
+              <a routerLink="/profile" class="nav-link" (click)="closeMobileMenu()">👤 Profile</a>
+              <a routerLink="/bookings" class="nav-link" (click)="closeMobileMenu()">📋 My Rentals</a>
+              <a *ngIf="isOwner" routerLink="/owner/list-vehicle" class="nav-link" (click)="closeMobileMenu()">➕ List Vehicle</a>
+              <button (click)="logout(); closeMobileMenu()" class="nav-link text-danger w-full text-left bg-transparent border-none">🚪 Logout</button>
+            </ng-container>
+          </div>
         </div>
 
         <div class="nav-actions">
@@ -43,6 +62,7 @@ import { User } from './core/models/models';
                   <span>{{ currentUser.role }}</span>
                 </div>
                 <hr class="divider" />
+                <a routerLink="/profile" class="dropdown-item">👤 Profile</a>
                 <a routerLink="/bookings" class="dropdown-item">📋 My Rentals</a>
                 <a *ngIf="isOwner" routerLink="/owner/list-vehicle" class="dropdown-item">➕ List Vehicle</a>
                 <hr class="divider" />
@@ -57,6 +77,8 @@ import { User } from './core/models/models';
     <main class="app-main" [class.no-nav]="isAuthPage">
       <router-outlet />
     </main>
+
+    <app-toast></app-toast>
   `,
   styles: [`
     .navbar {
@@ -155,13 +177,44 @@ import { User } from './core/models/models';
     .app-main { min-height: calc(100vh - 65px); }
     .app-main.no-nav { min-height: 100vh; }
 
+    .mobile-menu-btn { display: none; }
+    .mobile-actions { display: none; }
+    .w-full { width: 100%; }
+    .text-left { text-align: left; }
+    .bg-transparent { background: transparent; }
+    .border-none { border: none; }
+    .text-danger { color: var(--danger); font-size: 0.9rem; font-weight: 500; cursor: pointer; padding: 8px 16px; }
+
     @media (max-width: 768px) {
-      .nav-links { display: none; }
+      .mobile-menu-btn {
+        display: block;
+        background: none; border: none;
+        color: var(--text-primary);
+        font-size: 1.5rem;
+        cursor: pointer;
+      }
+      
+      .nav-links {
+        display: none;
+        position: absolute;
+        top: 100%;
+        left: 0; right: 0;
+        background: var(--bg-card);
+        flex-direction: column;
+        padding: 15px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        border-bottom: 1px solid var(--glass-border);
+      }
+      .nav-links.mobile-open { display: flex; }
+      
+      .mobile-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+      .nav-actions { display: none; } /* Hide desktop user menu on mobile */
     }
   `]
 })
 export class AppComponent implements OnInit {
   currentUser: User | null = null;
+  mobileMenuOpen = false;
 
   get isOwner(): boolean { return ['OWNER', 'BOTH', 'ADMIN'].includes(this.currentUser?.role ?? ''); }
   get isAdmin(): boolean { return this.currentUser?.role === 'ADMIN'; }
@@ -179,6 +232,14 @@ export class AppComponent implements OnInit {
         this.ws.connect(this.auth.token);
       }
     });
+  }
+
+  toggleMobileMenu(): void {
+    this.mobileMenuOpen = !this.mobileMenuOpen;
+  }
+  
+  closeMobileMenu(): void {
+    this.mobileMenuOpen = false;
   }
 
   logout(): void { this.auth.logout(); }

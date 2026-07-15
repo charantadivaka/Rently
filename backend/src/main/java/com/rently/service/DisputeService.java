@@ -1,9 +1,11 @@
 package com.rently.service;
 
 import com.rently.dto.dispute.DisputeRequest;
+import com.rently.dto.dispute.DisputeResponse;
 import com.rently.exception.BusinessException;
 import com.rently.model.Booking;
 import com.rently.model.Dispute;
+import com.rently.model.Role;
 import com.rently.model.User;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.DisputeRepository;
@@ -12,7 +14,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -48,12 +53,17 @@ public class DisputeService {
     @Transactional
     public void resolveDispute(Long disputeId, String resolution, String adminEmail) {
         // Admin authorization is handled by Spring Security @PreAuthorize on controller
+        User admin = userRepository.findByEmail(adminEmail)
+                .orElseThrow(() -> new BusinessException("Admin user not found"));
+
         Dispute dispute = disputeRepository.findById(disputeId)
                 .orElseThrow(() -> new BusinessException("Dispute not found"));
 
         dispute.setStatus("RESOLVED");
         dispute.setAdminResolution(resolution);
-        
+        dispute.setResolvedBy(admin);
+        dispute.setResolvedAt(LocalDateTime.now());
+
         disputeRepository.save(dispute);
     }
 
@@ -61,8 +71,68 @@ public class DisputeService {
         return disputeRepository.findByStatus("PENDING");
     }
 
-    public List<Dispute> getMyDisputes(String userEmail) {
+    public List<DisputeResponse> getMyDisputes(String userEmail) {
         User user = userRepository.findByEmail(userEmail).orElseThrow();
-        return disputeRepository.findByRaisedById(user.getId());
+        return disputeRepository.findByRaisedById(user.getId()).stream()
+                .map(this::toResponse)
+                .collect(Collectors.toList());
+    }
+
+    public DisputeResponse getDisputeById(Long disputeId, String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new BusinessException("User not found"));
+
+        Dispute dispute = disputeRepository.findById(disputeId)
+                .orElseThrow(() -> new BusinessException("Dispute not found"));
+
+        Booking booking = dispute.getBooking();
+        boolean isAdmin = user.getRole() == Role.ADMIN;
+        boolean isOwner = booking.getOwner().getId().equals(user.getId());
+        boolean isRenter = booking.getRenter().getId().equals(user.getId());
+
+        if (!isAdmin && !isOwner && !isRenter) {
+            throw new BusinessException("Not authorized to view this dispute");
+        }
+
+        return toResponse(dispute);
+    }
+
+    private DisputeResponse toResponse(Dispute dispute) {
+        Booking booking = dispute.getBooking();
+        User raisedBy = dispute.getRaisedBy();
+        User owner = booking.getOwner();
+        User renter = booking.getRenter();
+        User resolvedBy = dispute.getResolvedBy();
+
+        return DisputeResponse.builder()
+                .id(dispute.getId())
+                .status(dispute.getStatus())
+                .reason(dispute.getReason())
+                .description(dispute.getDescription())
+                .adminResolution(dispute.getAdminResolution())
+                .createdAt(dispute.getCreatedAt().atZone(ZoneId.systemDefault()).toLocalDateTime())
+                .resolvedAt(dispute.getResolvedAt())
+                .resolvedBy(resolvedBy != null ? DisputeResponse.UserSummary.builder()
+                        .id(resolvedBy.getId())
+                        .name(resolvedBy.getName())
+                        .email(resolvedBy.getEmail())
+                        .build() : null)
+                .raisedBy(DisputeResponse.UserSummary.builder()
+                        .id(raisedBy.getId())
+                        .name(raisedBy.getName())
+                        .email(raisedBy.getEmail())
+                        .build())
+                .booking(DisputeResponse.BookingSummary.builder()
+                        .id(booking.getId())
+                        .bookingCode(booking.getBookingCode())
+                        .owner(DisputeResponse.UserSummary.builder().id(owner.getId()).name(owner.getName()).build())
+                        .renter(DisputeResponse.UserSummary.builder().id(renter.getId()).name(renter.getName()).build())
+                        .vehicle(DisputeResponse.VehicleSummary.builder()
+                                .id(booking.getVehicle().getId())
+                                .brand(booking.getVehicle().getBrand())
+                                .model(booking.getVehicle().getModel())
+                                .build())
+                        .build())
+                .build();
     }
 }

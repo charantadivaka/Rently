@@ -84,11 +84,16 @@ import { Booking } from '../../../core/models/models';
                    class="btn btn-primary btn-sm">
                   📸 Pre-Inspection
                 </a>
-                <button *ngIf="b.status === 'COMPLETED' && !hasReviewed(b.id)"
-                        class="btn btn-ghost btn-sm"
-                        (click)="openReview(b)">
+                <a [routerLink]="['/reviews/leave', b.id]"
+                   *ngIf="b.status === 'COMPLETED' && !hasReviewed(b.id)"
+                   class="btn btn-ghost btn-sm">
                   ⭐ Review
-                </button>
+                </a>
+                <a [routerLink]="['/disputes/raise', b.id]"
+                   *ngIf="['COMPLETED', 'ACTIVE', 'CONFIRMED'].includes(b.status)"
+                   class="btn btn-ghost btn-sm cancel-btn" style="color: var(--danger)">
+                  ⚠️ Dispute
+                </a>
                 <button *ngIf="canCancel(b.status)"
                         class="btn btn-ghost btn-sm cancel-btn"
                         (click)="cancelBooking(b.id)">
@@ -112,28 +117,6 @@ import { Booking } from '../../../core/models/models';
           <button class="btn btn-ghost btn-sm" [disabled]="currentPage === 0" (click)="loadPage(currentPage - 1)">← Prev</button>
           <span>{{ currentPage + 1 }} / {{ totalPages }}</span>
           <button class="btn btn-ghost btn-sm" [disabled]="currentPage >= totalPages - 1" (click)="loadPage(currentPage + 1)">Next →</button>
-        </div>
-      </div>
-
-      <!-- Review Modal -->
-      <div class="modal-overlay" *ngIf="reviewBooking" (click)="closeReview()">
-        <div class="modal-card card animate-fade-up" (click)="$event.stopPropagation()">
-          <h3>Leave a Review</h3>
-          <p class="modal-sub">{{ reviewBooking.vehicle.brand }} {{ reviewBooking.vehicle.model }}</p>
-          <div class="star-rating">
-            <button *ngFor="let s of [1,2,3,4,5]" class="star-btn"
-                    [class.filled]="s <= reviewRating"
-                    (click)="reviewRating = s">★</button>
-          </div>
-          <textarea class="form-input review-textarea"
-                    placeholder="Share your experience..."
-                    [(ngModel)]="reviewComment" rows="4"></textarea>
-          <div class="modal-actions">
-            <button class="btn btn-ghost" (click)="closeReview()">Cancel</button>
-            <button class="btn btn-primary" (click)="submitReview()" [disabled]="reviewRating === 0">
-              Submit Review ⭐
-            </button>
-          </div>
         </div>
       </div>
     </div>
@@ -215,24 +198,6 @@ import { Booking } from '../../../core/models/models';
     .pagination { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 40px; }
     .pagination span { color: var(--text-secondary); font-size: 0.875rem; }
 
-    /* Review Modal */
-    .modal-overlay {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.7);
-      display: flex; align-items: center; justify-content: center; z-index: 999;
-      padding: 20px;
-    }
-    .modal-card { max-width: 440px; width: 100%; padding: 32px; }
-    .modal-card h3 { font-size: 1.2rem; margin-bottom: 6px; }
-    .modal-sub { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 20px; }
-    .star-rating { display: flex; gap: 8px; margin-bottom: 20px; }
-    .star-btn {
-      font-size: 2rem; background: none; border: none;
-      cursor: pointer; color: var(--text-muted); transition: all var(--transition);
-    }
-    .star-btn.filled { color: #F7B731; }
-    .star-btn:hover { transform: scale(1.2); }
-    .review-textarea { resize: vertical; margin-bottom: 20px; }
-    .modal-actions { display: flex; gap: 12px; justify-content: flex-end; }
   `]
 })
 export class MyRentalsComponent implements OnInit {
@@ -243,10 +208,6 @@ export class MyRentalsComponent implements OnInit {
   totalPages = 1;
   selectedStatus = '';
   reviewedBookingIds = new Set<number>();
-
-  reviewBooking: Booking | null = null;
-  reviewRating = 0;
-  reviewComment = '';
 
   tabs = [
     { value: '', label: 'All', icon: '📋', count: 0 },
@@ -301,24 +262,8 @@ export class MyRentalsComponent implements OnInit {
   }
 
   hasReviewed(bookingId: number): boolean {
+    // Note: Would ideally come from the backend payload (e.g. b.hasReviewed)
     return this.reviewedBookingIds.has(bookingId);
-  }
-
-  openReview(b: Booking): void {
-    this.reviewBooking = b;
-    this.reviewRating = 0;
-    this.reviewComment = '';
-  }
-
-  closeReview(): void {
-    this.reviewBooking = null;
-  }
-
-  submitReview(): void {
-    if (!this.reviewBooking || this.reviewRating === 0) return;
-    // API call placeholder — would call api.submitReview(...)
-    this.reviewedBookingIds.add(this.reviewBooking.id);
-    this.closeReview();
   }
 
   cancelBooking(id: number): void {

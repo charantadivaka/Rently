@@ -123,6 +123,20 @@
       <version>${twilio.version}</version>
     </dependency>
 
+    <!-- Razorpay -->
+    <dependency>
+      <groupId>com.razorpay</groupId>
+      <artifactId>razorpay-java</artifactId>
+      <version>1.4.6</version>
+    </dependency>
+
+    <!-- Bucket4j (Rate Limiting) -->
+    <dependency>
+      <groupId>com.bucket4j</groupId>
+      <artifactId>bucket4j-core</artifactId>
+      <version>8.10.1</version>
+    </dependency>
+
     <!-- Test -->
     <dependency>
       <groupId>org.springframework.boot</groupId>

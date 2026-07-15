@@ -36,29 +36,29 @@ public class BookingController {
     @PutMapping("/{id}/confirm")
     @Operation(summary = "Owner confirms a pending booking")
     public ResponseEntity<BookingResponse> confirm(@PathVariable Long id,
-                                                    @AuthenticationPrincipal UserDetails userDetails) {
+            @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(bookingService.confirmBooking(id, userDetails.getUsername()));
     }
 
     @PutMapping("/{id}/start")
     @Operation(summary = "Renter starts the ride (changes status to ACTIVE)")
     public ResponseEntity<BookingResponse> start(@PathVariable Long id,
-                                                  @AuthenticationPrincipal UserDetails userDetails) {
+            @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(bookingService.startRide(id, userDetails.getUsername()));
     }
 
     @PutMapping("/{id}/complete")
     @Operation(summary = "Owner marks ride as completed")
     public ResponseEntity<BookingResponse> complete(@PathVariable Long id,
-                                                     @AuthenticationPrincipal UserDetails userDetails) {
+            @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(bookingService.completeRide(id, userDetails.getUsername()));
     }
 
     @PutMapping("/{id}/cancel")
     @Operation(summary = "Cancel a booking (owner or renter)")
     public ResponseEntity<BookingResponse> cancel(@PathVariable Long id,
-                                                   @RequestParam(required = false) String reason,
-                                                   @AuthenticationPrincipal UserDetails userDetails) {
+            @RequestParam(required = false) String reason,
+            @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(bookingService.cancelBooking(id, userDetails.getUsername(), reason));
     }
 
@@ -76,5 +76,13 @@ public class BookingController {
             @AuthenticationPrincipal UserDetails userDetails,
             @PageableDefault(size = 10) Pageable pageable) {
         return ResponseEntity.ok(bookingService.getOwnerBookings(userDetails.getUsername(), pageable));
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Get a single booking by ID")
+    public ResponseEntity<BookingResponse> getBookingById(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(bookingService.getBookingById(id, userDetails.getUsername()));
     }
 }

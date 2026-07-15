@@ -39,6 +39,36 @@ export const routes: Routes = [
     loadComponent: () => import('./modules/dashboard/dashboard.component').then(m => m.DashboardComponent)
   },
   {
+    path: 'kyc',
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/kyc/kyc.component').then(m => m.KycComponent)
+  },
+  {
+    path: 'disputes',
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/disputes/my-disputes.component').then(m => m.MyDisputesComponent)
+  },
+  {
+    path: 'disputes/:id',
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/disputes/dispute-detail.component').then(m => m.DisputeDetailComponent)
+  },
+  {
+    path: 'disputes/raise/:bookingId',
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/disputes/raise-dispute.component').then(m => m.RaiseDisputeComponent)
+  },
+  {
+    path: 'reviews/leave/:bookingId',
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/reviews/leave-review.component').then(m => m.LeaveReviewComponent)
+  },
+  {
+    path: 'profile',
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/profile/profile.component').then(m => m.ProfileComponent)
+  },
+  {
     path: 'bookings',
     canActivate: [authGuard],
     children: [
@@ -100,5 +130,8 @@ export const routes: Routes = [
   },
 
   // Fallback
-  { path: '**', redirectTo: '' }
+  { 
+    path: '**', 
+    loadComponent: () => import('./modules/not-found/not-found.component').then(m => m.NotFoundComponent)
+  }
 ];

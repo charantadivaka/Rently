@@ -1,0 +1,134 @@
+import { Component, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { Router } from '@angular/router';
+import { ApiService } from '../../core/services/api.service';
+import { ToastService } from '../../core/services/toast.service';
+import { AuthService } from '../../core/services/auth.service';
+
+@Component({
+  selector: 'app-kyc',
+  standalone: true,
+  imports: [CommonModule],
+  template: `
+    <div class="container kyc-container page-transition">
+      <div class="card p-4 mx-auto max-w-2xl">
+        <h2>Verify Your Identity (KYC)</h2>
+        <p class="text-secondary mb-4">
+          To ensure platform safety, we require you to upload your Aadhaar and Driving License.
+        </p>
+
+        <div class="upload-section">
+          <h3>Aadhaar Card</h3>
+          <div class="status-badge" [class.verified]="user?.aadhaarVerified" [class.pending]="!user?.aadhaarVerified">
+            {{ user?.aadhaarVerified ? 'Verified' : 'Pending/Not Uploaded' }}
+          </div>
+          <p class="text-sm mt-2">Upload a clear photo of your Aadhaar card.</p>
+          <div class="file-input-wrapper">
+            <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onFileSelected($event, 'aadhaar')" [disabled]="user?.aadhaarVerified || uploadingAadhaar" />
+            <button class="btn btn-outline" [disabled]="!aadhaarFile || uploadingAadhaar" (click)="upload('aadhaar')">
+              {{ uploadingAadhaar ? 'Uploading...' : 'Upload Aadhaar' }}
+            </button>
+          </div>
+        </div>
+
+        <hr class="my-4" />
+
+        <div class="upload-section">
+          <h3>Driving License</h3>
+          <div class="status-badge" [class.verified]="user?.dlVerified" [class.pending]="!user?.dlVerified">
+            {{ user?.dlVerified ? 'Verified' : 'Pending/Not Uploaded' }}
+          </div>
+          <p class="text-sm mt-2">Upload a clear photo of your Driving License.</p>
+          <div class="file-input-wrapper">
+            <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onFileSelected($event, 'dl')" [disabled]="user?.dlVerified || uploadingDl" />
+            <button class="btn btn-outline" [disabled]="!dlFile || uploadingDl" (click)="upload('dl')">
+              {{ uploadingDl ? 'Uploading...' : 'Upload Driving License' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="actions mt-5 text-center">
+          <button class="btn btn-primary" (click)="router.navigate(['/profile'])">Go to Profile</button>
+        </div>
+      </div>
+    </div>
+  `,
+  styles: [`
+    .kyc-container { padding: 40px 15px; }
+    .max-w-2xl { max-width: 600px; }
+    .upload-section { margin-bottom: 1.5rem; }
+    h2 { font-size: 1.8rem; margin-bottom: 0.5rem; }
+    h3 { font-size: 1.2rem; margin-bottom: 0.5rem; display: inline-block; margin-right: 15px; }
+    
+    .status-badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 12px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .verified { background: rgba(46, 204, 113, 0.2); color: #2ecc71; }
+    .pending { background: rgba(241, 196, 15, 0.2); color: #f1c40f; }
+
+    .file-input-wrapper {
+      display: flex; gap: 15px; align-items: center; margin-top: 15px; flex-wrap: wrap;
+    }
+    input[type=file] {
+      background: var(--bg-body);
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px dashed var(--glass-border);
+      flex: 1;
+    }
+    .my-4 { margin: 2rem 0; border-top: 1px solid var(--glass-border); border-bottom: none; }
+    .mt-5 { margin-top: 2.5rem; }
+  `]
+})
+export class KycComponent {
+  api = inject(ApiService);
+  toast = inject(ToastService);
+  auth = inject(AuthService);
+  router = inject(Router);
+
+  user = this.auth.currentUser;
+
+  aadhaarFile: File | null = null;
+  dlFile: File | null = null;
+
+  uploadingAadhaar = false;
+  uploadingDl = false;
+
+  onFileSelected(event: any, type: 'aadhaar' | 'dl') {
+    const file = event.target.files[0];
+    if (file) {
+      if (type === 'aadhaar') this.aadhaarFile = file;
+      else this.dlFile = file;
+    }
+  }
+
+  upload(type: 'aadhaar' | 'dl') {
+    const file = type === 'aadhaar' ? this.aadhaarFile : this.dlFile;
+    if (!file) return;
+
+    if (type === 'aadhaar') this.uploadingAadhaar = true;
+    else this.uploadingDl = true;
+
+    this.api.uploadKycDocument(type, file).subscribe({
+      next: () => {
+        this.toast.show(`${type === 'aadhaar' ? 'Aadhaar' : 'Driving License'} submitted successfully. Pending admin review.`, 'success');
+        if (type === 'aadhaar') {
+          this.uploadingAadhaar = false;
+          this.aadhaarFile = null;
+        } else {
+          this.uploadingDl = false;
+          this.dlFile = null;
+        }
+      },
+      error: (err) => {
+        console.error(err);
+        if (type === 'aadhaar') this.uploadingAadhaar = false;
+        else this.uploadingDl = false;
+      }
+    });
+  }
+}

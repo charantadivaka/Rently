@@ -305,11 +305,17 @@ export class InspectionComponent implements OnInit {
     this.submitting = true;
 
     const formData = new FormData();
-    formData.append('notes', this.notes);
-    formData.append('fuelLevel', this.fuelLevel);
-    formData.append('checklist', JSON.stringify(this.checklist));
+    const flaggedItems = this.checklist.filter(item => item.checked).map(item => item.label);
+    const compiledNotes = [
+      this.notes.trim(),
+      `Fuel level: ${this.fuelLevel}`,
+      flaggedItems.length ? `Flagged items: ${flaggedItems.join(', ')}` : ''
+    ].filter(Boolean).join('\n');
+
+    formData.append('notes', compiledNotes);
+    formData.append('damageFound', String(flaggedItems.length > 0));
     this.photoFiles.forEach((file, i) => {
-      if (file) formData.append('photos', file, `${this.photoSlots[i]}.jpg`);
+      if (file) formData.append('files', file, `${this.photoSlots[i]}.jpg`);
     });
 
     this.api.submitInspection(this.bookingId, this.type, formData).subscribe({

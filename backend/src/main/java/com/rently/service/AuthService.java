@@ -2,6 +2,7 @@ package com.rently.service;
 
 import com.rently.dto.auth.*;
 import com.rently.exception.BusinessException;
+import com.rently.exception.UnauthorizedException;
 import com.rently.model.User;
 import com.rently.model.enums.UserRole;
 import com.rently.repository.UserRepository;
@@ -59,6 +60,22 @@ public class AuthService {
         String refreshToken = tokenProvider.generateRefreshToken(req.getEmail());
 
         return buildAuthResponse(user, accessToken, refreshToken);
+    }
+
+    public AuthResponse refresh(RefreshTokenRequest req) {
+        String token = req.getRefreshToken();
+        if (!tokenProvider.validateToken(token)) {
+            throw new UnauthorizedException("Invalid or expired refresh token");
+        }
+        
+        String email = tokenProvider.extractEmail(token);
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new BusinessException("User not found"));
+                
+        String newAccessToken = tokenProvider.generateAccessTokenFromEmail(email);
+        String newRefreshToken = tokenProvider.generateRefreshToken(email);
+        
+        return buildAuthResponse(user, newAccessToken, newRefreshToken);
     }
 
     private AuthResponse buildAuthResponse(User user, String accessToken) {

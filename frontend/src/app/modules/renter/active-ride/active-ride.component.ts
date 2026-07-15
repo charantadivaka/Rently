@@ -1,7 +1,8 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Subscription, interval } from 'rxjs';
+import { GoogleMap, MapMarker } from '@angular/google-maps';
+import { Subscription, interval, timer, map, takeWhile } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { WebSocketService } from '../../../core/services/websocket.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -10,7 +11,7 @@ import { Booking } from '../../../core/models/models';
 @Component({
   selector: 'app-active-ride',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, GoogleMap, MapMarker],
   template: `
     <div class="ride-page">
       <!-- Header -->
@@ -29,16 +30,19 @@ import { Booking } from '../../../core/models/models';
 
       <div class="container ride-content">
         <!-- Map Placeholder -->
-        <div class="map-container card">
-          <div class="map-placeholder">
-            <div class="map-pin-pulse">📍</div>
-            <p>Live tracking active</p>
-            <small>Your location is being shared with the vehicle owner</small>
-            <div class="coordinates" *ngIf="currentLat">
-              <span>{{ currentLat.toFixed(5) }}, {{ currentLng.toFixed(5) }}</span>
-              <span *ngIf="speed" class="speed-badge">{{ speed }} km/h</span>
-            </div>
-          </div>
+        <div class="map-container card" *ngIf="mapOptions">
+          <google-map
+            height="350px"
+            width="100%"
+            [options]="mapOptions"
+            [center]="mapCenter"
+          >
+            <map-marker
+              [position]="markerPosition"
+              [options]="markerOptions"
+            ></map-marker>
+          </google-map>
+          <div class="map-overlay" *ngIf="speed > 0">{{ speed }} km/h</div>
         </div>
 
         <!-- Ride Info Card -->
@@ -145,14 +149,19 @@ import { Booking } from '../../../core/models/models';
 export class ActiveRideComponent implements OnInit, OnDestroy {
   bookingId!: number;
   booking: Booking | null = null;
-  currentLat = 0;
-  currentLng = 0;
   speed = 0;
   timeLeft = '--:--';
   sosTriggered = false;
 
   private subs: Subscription[] = [];
   private gpsInterval: any;
+  private timerSub: Subscription | null = null;
+
+  // Map properties
+  mapOptions: google.maps.MapOptions | null = null;
+  mapCenter: google.maps.LatLngLiteral = { lat: 20.5937, lng: 78.9629 }; // Default to India
+  markerPosition: google.maps.LatLngLiteral = this.mapCenter;
+  markerOptions: google.maps.MarkerOptions = { icon: 'assets/marker-bike.svg' };
 
   constructor(
     private route: ActivatedRoute,
@@ -164,9 +173,11 @@ export class ActiveRideComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.bookingId = Number(this.route.snapshot.params['id']);
 
-    this.api.getMyRentals(0, 50).subscribe(page => {
-      this.booking = page.content.find(b => b.id === this.bookingId) || null;
-      if (this.booking) this.startTimer();
+    // Fetch the specific booking directly
+    this.api.getBookingById(this.bookingId).subscribe(booking => {
+      this.booking = booking;
+      this.startTimer();
+      this.initializeMap();
     });
 
     // Start GPS ping every 10 seconds
@@ -179,30 +190,55 @@ export class ActiveRideComponent implements OnInit, OnDestroy {
     this.subs.push(sosSub);
   }
 
+  initializeMap(): void {
+    this.mapOptions = {
+      center: this.mapCenter,
+      zoom: 15,
+      disableDefaultUI: true,
+      mapTypeId: 'roadmap',
+      // Basic map styling
+      styles: [
+        { elementType: 'geometry', stylers: [{ color: '#242f3e' }] },
+        { elementType: 'labels.text.stroke', stylers: [{ color: '#242f3e' }] },
+        { elementType: 'labels.text.fill', stylers: [{ color: '#746855' }] },
+      ]
+    };
+  }
+
   startGpsTracking(): void {
     if ('geolocation' in navigator) {
       this.gpsInterval = setInterval(() => {
         navigator.geolocation.getCurrentPosition(pos => {
-          this.currentLat = pos.coords.latitude;
-          this.currentLng = pos.coords.longitude;
+          const newPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          this.mapCenter = newPos;
+          this.markerPosition = newPos;
           this.speed = Math.round((pos.coords.speed || 0) * 3.6); // m/s to km/h
 
           // Send via WebSocket
-          this.ws.sendGpsPing(this.bookingId, this.currentLat, this.currentLng);
+          this.ws.sendGpsPing(this.bookingId, newPos.lat, newPos.lng);
         });
       }, 10000);
     }
   }
 
   startTimer(): void {
+    if (this.timerSub) this.timerSub.unsubscribe();
+
     const endTime = new Date(this.booking!.endTime).getTime();
-    const tick = setInterval(() => {
-      const diff = endTime - Date.now();
-      if (diff <= 0) { this.timeLeft = '00:00'; clearInterval(tick); return; }
-      const h = Math.floor(diff / 3600000);
-      const m = Math.floor((diff % 3600000) / 60000);
-      this.timeLeft = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-    }, 1000);
+
+    this.timerSub = timer(0, 1000).pipe(
+      map(() => endTime - Date.now()),
+      takeWhile(diff => diff >= 0, true) // `true` includes the last value (0 or negative)
+    ).subscribe(diff => {
+      if (diff <= 0) {
+        this.timeLeft = '00:00';
+      } else {
+        const h = Math.floor(diff / 3600000);
+        const m = Math.floor((diff % 3600000) / 60000);
+        this.timeLeft = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+      }
+    });
+    this.subs.push(this.timerSub);
   }
 
   triggerSos(): void {

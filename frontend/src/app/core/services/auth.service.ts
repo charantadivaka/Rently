@@ -9,6 +9,7 @@ import { AuthResponse, User } from '../models/models';
 export class AuthService {
   private readonly API = `${environment.apiUrl}/auth`;
   private readonly TOKEN_KEY = 'rently_token';
+  private readonly REFRESH_TOKEN_KEY = 'rently_refresh_token';
   private readonly USER_KEY = 'rently_user';
 
   private currentUserSubject = new BehaviorSubject<User | null>(this.loadUser());
@@ -30,6 +31,7 @@ export class AuthService {
 
   logout(): void {
     localStorage.removeItem(this.TOKEN_KEY);
+    localStorage.removeItem(this.REFRESH_TOKEN_KEY);
     localStorage.removeItem(this.USER_KEY);
     this.currentUserSubject.next(null);
     this.router.navigate(['/auth/login']);
@@ -57,6 +59,9 @@ export class AuthService {
 
   private handleAuth(res: AuthResponse): void {
     localStorage.setItem(this.TOKEN_KEY, res.accessToken);
+    if (res.refreshToken) {
+      localStorage.setItem(this.REFRESH_TOKEN_KEY, res.refreshToken);
+    }
     localStorage.setItem(this.USER_KEY, JSON.stringify(res.user));
     this.currentUserSubject.next(res.user);
   }

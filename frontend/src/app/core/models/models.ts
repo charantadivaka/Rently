@@ -135,3 +135,37 @@ export interface PageResponse<T> {
   size: number;
   number: number;
 }
+
+// ── Reviews & Disputes ──────────────────────────────────────
+
+export interface ReviewRequest {
+  bookingId: number;
+  rating: number;
+  comment?: string;
+  reviewType: 'OWNER_TO_RENTER' | 'RENTER_TO_OWNER' | 'RENTER_TO_VEHICLE';
+}
+
+export interface DisputeRequest {
+  bookingId: number;
+  reason: string;
+  description: string;
+}
+
+export interface DisputeResponse {
+  id: number;
+  status: 'PENDING' | 'RESOLVED' | 'REJECTED';
+  reason: string;
+  description: string;
+  adminResolution?: string;
+  resolvedAt?: string;
+  createdAt: string;
+  resolvedBy?: { id: number; name: string; email: string };
+  raisedBy: { id: number; name: string; email: string };
+  booking: {
+    id: number;
+    bookingCode: string;
+    vehicle: { id: number; brand: string; model: string };
+    owner: { id: number; name: string; email: string };
+    renter: { id: number; name: string; email: string };
+  };
+}
