@@ -2,6 +2,7 @@ package com.rently.service;
 
 import com.razorpay.Order;
 import com.razorpay.RazorpayClient;
+import com.razorpay.Refund;
 import com.razorpay.Utils;
 import com.rently.dto.payment.CreateOrderRequest;
 import com.rently.dto.payment.PaymentOrderResponse;
@@ -71,6 +72,10 @@ public class PaymentService {
         }
 
         try {
+            if (razorpayClient == null) {
+                throw new BusinessException("Payment gateway is not initialized");
+            }
+
             // Razorpay takes amount in smallest unit (e.g. paise for INR)
             long amountInPaise = booking.getTotalAmount().multiply(new BigDecimal("100")).longValue();
 
@@ -136,6 +141,40 @@ public class PaymentService {
         } catch (Exception e) {
             log.error("Error verifying payment signature", e);
             throw new BusinessException("Payment verification failed");
+        }
+    }
+    @Transactional
+    public void refundPayment(Long bookingId) {
+        Payment originalPayment = paymentRepository.findByBookingIdAndPaymentTypeAndStatus(bookingId, "BOOKING", "SUCCESS")
+                .orElseThrow(() -> new BusinessException("No successful payment found to refund"));
+
+        try {
+            if (razorpayClient == null) {
+                throw new BusinessException("Payment gateway is not initialized");
+            }
+
+            JSONObject refundRequest = new JSONObject();
+            // Refund full amount (amount in paise)
+            long amountInPaise = originalPayment.getAmount().multiply(new BigDecimal("100")).longValue();
+            refundRequest.put("amount", amountInPaise);
+            refundRequest.put("receipt", "ref_" + bookingId);
+
+            Refund refund = razorpayClient.payments.refund(originalPayment.getGatewayPaymentId(), refundRequest);
+
+            Payment refundPayment = Payment.builder()
+                    .booking(originalPayment.getBooking())
+                    .paymentType("REFUND")
+                    .amount(originalPayment.getAmount())
+                    .status("SUCCESS")
+                    .gateway("RAZORPAY")
+                    .gatewayPaymentId(refund.get("id"))
+                    .build();
+
+            paymentRepository.save(refundPayment);
+            log.info("Successfully processed refund for booking: {}", bookingId);
+        } catch (Exception e) {
+            log.error("Error processing Razorpay refund", e);
+            throw new BusinessException("Failed to process refund");
         }
     }
 }

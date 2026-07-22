@@ -22,7 +22,7 @@ public class InspectionMedia {
     private String url;
 
     @Column(name = "media_type", length = 10)
-    private String mediaType = "IMAGE";
+    @Builder.Default private String mediaType = "IMAGE";
 
     @Column(name = "angle_tag", length = 50)
     private String angleTag;

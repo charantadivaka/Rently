@@ -26,10 +26,10 @@ public class Message {
     private String content; // AES-256 encrypted at rest
 
     @Column(name = "is_read")
-    private boolean read = false;
+    @Builder.Default private boolean read = false;
 
     @Column(name = "is_deleted")
-    private boolean deleted = false;
+    @Builder.Default private boolean deleted = false;
 
     @CreationTimestamp
     @Column(name = "sent_at", updatable = false)

@@ -47,7 +47,7 @@ public class Vehicle {
     private BigDecimal basePricePerHour;
 
     @Column(name = "security_deposit", precision = 10, scale = 2)
-    private BigDecimal securityDeposit = new BigDecimal("500.00");
+    @Builder.Default private BigDecimal securityDeposit = new BigDecimal("500.00");
 
     @Column(name = "location_address", length = 300)
     private String locationAddress;
@@ -59,31 +59,31 @@ public class Vehicle {
     private BigDecimal locationLng;
 
     @Column(name = "fuel_type", length = 20)
-    private String fuelType = "PETROL";
+    @Builder.Default private String fuelType = "PETROL";
 
     @Column(length = 20)
-    private String transmission = "MANUAL";
+    @Builder.Default private String transmission = "MANUAL";
 
     @Column(name = "seating_capacity")
-    private int seatingCapacity = 2;
+    @Builder.Default private int seatingCapacity = 2;
 
     @Column(columnDefinition = "TEXT")
     private String description;
 
     @Column(name = "is_available")
-    private boolean available = true;
+    @Builder.Default private boolean available = true;
 
     @Column(name = "insurance_valid_until")
     private LocalDate insuranceValidUntil;
 
     @Column(name = "avg_rating", precision = 3, scale = 2)
-    private BigDecimal avgRating = BigDecimal.ZERO;
+    @Builder.Default private BigDecimal avgRating = BigDecimal.ZERO;
 
     @Column(name = "total_trips")
-    private int totalTrips = 0;
+    @Builder.Default private int totalTrips = 0;
 
     @OneToMany(mappedBy = "vehicle", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private List<VehicleMedia> mediaList = new ArrayList<>();
+    @Builder.Default private List<VehicleMedia> mediaList = new ArrayList<>();
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

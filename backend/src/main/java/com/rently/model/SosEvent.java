@@ -36,9 +36,11 @@ public class SosEvent {
     private String description;
 
     @Column(length = 20)
+    @Builder.Default
     private String status = "ACTIVE"; // ACTIVE, RESOLVED
 
     @Column(name = "emergency_contact_notified")
+    @Builder.Default
     private boolean emergencyContactNotified = false;
 
     @Column(name = "resolved_at")

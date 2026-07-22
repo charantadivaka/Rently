@@ -18,7 +18,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
+
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -69,7 +69,12 @@ public class TrackingService {
         if (location == null) {
             throw new ResourceNotFoundException("No live location available for booking " + bookingId);
         }
-        return (Map<String, Object>) location;
+        if (!(location instanceof Map)) {
+            throw new BusinessException("Invalid location data format in cache");
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> locationMap = (Map<String, Object>) location;
+        return locationMap;
     }
 
     @Transactional
@@ -135,10 +140,12 @@ public class TrackingService {
         sos.setResolvedAt(LocalDateTime.now());
         sosEventRepository.save(sos);
 
-        // Remove from Redis
-        redisTemplate.delete("sos:active:" + sos.getBooking().getId());
+        if (sos.getBooking() != null) {
+            // Remove from Redis
+            redisTemplate.delete("sos:active:" + sos.getBooking().getId());
 
-        messagingTemplate.convertAndSend("/topic/sos/" + sos.getBooking().getId(),
-                Map.of("bookingId", sos.getBooking().getId(), "status", "RESOLVED"));
+            messagingTemplate.convertAndSend("/topic/sos/" + sos.getBooking().getId(),
+                    Map.of("bookingId", sos.getBooking().getId(), "status", "RESOLVED"));
+        }
     }
 }

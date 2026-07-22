@@ -25,6 +25,7 @@ public class KycDocument {
     private String docUrl;
 
     @Column(nullable = false)
+    @Builder.Default
     private String status = "PENDING"; // PENDING, VERIFIED, REJECTED
 
     @Column(name = "rejection_reason")

@@ -24,7 +24,7 @@ import { Vehicle } from '../../../core/models/models';
             </span>
           </div>
         </div>
-        <div class="gallery-thumbs" *ngIf="vehicle.mediaList?.length > 1">
+        <div class="gallery-thumbs" *ngIf="(vehicle.mediaList?.length || 0) > 1">
           <img *ngFor="let m of vehicle.mediaList"
                [src]="m.url"
                [class.active]="m.url === selectedImage"

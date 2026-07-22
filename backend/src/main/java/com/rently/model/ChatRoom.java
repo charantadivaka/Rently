@@ -27,7 +27,7 @@ public class ChatRoom {
     private User renter;
 
     @Column(name = "is_active")
-    private boolean active = true;
+    @Builder.Default private boolean active = true;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

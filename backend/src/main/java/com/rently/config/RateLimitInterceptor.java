@@ -2,7 +2,7 @@ package com.rently.config;
 
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
-import io.github.bucket4j.Refill;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
@@ -19,11 +19,14 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     private final Map<String, Bucket> cache = new ConcurrentHashMap<>();
 
     private Bucket resolveBucket(String ip) {
+        if (cache.size() > 10000) {
+            cache.clear(); // Simple eviction to prevent OOM
+        }
         return cache.computeIfAbsent(ip, this::newBucket);
     }
 
     private Bucket newBucket(String ip) {
-        Bandwidth limit = Bandwidth.classic(5, Refill.greedy(5, Duration.ofMinutes(1)));
+        Bandwidth limit = Bandwidth.builder().capacity(5).refillGreedy(5, Duration.ofMinutes(1)).build();
         return Bucket.builder().addLimit(limit).build();
     }
 
@@ -36,6 +39,8 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         String ip = request.getHeader("X-Forwarded-For");
         if (ip == null || ip.isEmpty()) {
             ip = request.getRemoteAddr();
+        } else {
+            ip = ip.split(",")[0].trim();
         }
 
         Bucket bucket = resolveBucket(ip);

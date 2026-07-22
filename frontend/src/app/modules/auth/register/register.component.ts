@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AuthService } from '../../core/services/auth.service';
+import { AuthService } from '../../../core/services/auth.service';
 
 @Component({
   selector: 'app-register',
@@ -133,7 +133,7 @@ export class RegisterComponent {
 
     this.auth.register(this.form).subscribe({
       next: () => this.router.navigate(['/dashboard']),
-      error: (err) => {
+      error: (err: any) => {
         this.loading = false;
         this.error = err?.error?.message || 'Registration failed. Please try again.';
       }

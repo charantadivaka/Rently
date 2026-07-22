@@ -5,7 +5,7 @@ import com.rently.dto.dispute.DisputeResponse;
 import com.rently.exception.BusinessException;
 import com.rently.model.Booking;
 import com.rently.model.Dispute;
-import com.rently.model.Role;
+import com.rently.model.enums.UserRole;
 import com.rently.model.User;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.DisputeRepository;
@@ -86,7 +86,7 @@ public class DisputeService {
                 .orElseThrow(() -> new BusinessException("Dispute not found"));
 
         Booking booking = dispute.getBooking();
-        boolean isAdmin = user.getRole() == Role.ADMIN;
+        boolean isAdmin = user.getRole() == UserRole.ADMIN;
         boolean isOwner = booking.getOwner().getId().equals(user.getId());
         boolean isRenter = booking.getRenter().getId().equals(user.getId());
 

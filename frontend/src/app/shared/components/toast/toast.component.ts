@@ -1,6 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ToastService } from '../../core/services/toast.service';
+import { ToastService } from '../../../core/services/toast.service';
 import { animate, style, transition, trigger } from '@angular/animations';
 
 @Component({

@@ -33,24 +33,30 @@ public class User {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
+    @Builder.Default
     private UserRole role = UserRole.RENTER;
 
     @Column(name = "aadhaar_verified")
+    @Builder.Default
     private boolean aadhaarVerified = false;
 
     @Column(name = "dl_verified")
+    @Builder.Default
     private boolean dlVerified = false;
 
     @Column(name = "profile_pic_url", length = 500)
     private String profilePicUrl;
 
     @Column(name = "wallet_balance", precision = 12, scale = 2)
+    @Builder.Default
     private BigDecimal walletBalance = BigDecimal.ZERO;
 
     @Column(name = "avg_rating", precision = 3, scale = 2)
+    @Builder.Default
     private BigDecimal avgRating = BigDecimal.ZERO;
 
     @Column(name = "total_reviews")
+    @Builder.Default
     private int totalReviews = 0;
 
     @Column(name = "emergency_contact_name", length = 100)
@@ -60,6 +66,7 @@ public class User {
     private String emergencyContactPhone;
 
     @Column(name = "is_active")
+    @Builder.Default
     private boolean active = true;
 
     @CreationTimestamp

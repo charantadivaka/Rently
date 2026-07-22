@@ -22,12 +22,14 @@ public class VehicleMedia {
     private String url;
 
     @Column(name = "media_type", length = 10)
+    @Builder.Default
     private String mediaType = "IMAGE";
 
     @Column(name = "angle_tag", length = 50)
     private String angleTag; // front, rear, left, right, interior, dashboard
 
     @Column(name = "is_primary")
+    @Builder.Default
     private boolean primary = false;
 
     @CreationTimestamp

@@ -27,10 +27,10 @@ public class Payment {
     private BigDecimal amount;
 
     @Column(nullable = false, length = 20)
-    private String status = "PENDING"; // PENDING, SUCCESS, FAILED, REFUNDED
+    @Builder.Default private String status = "PENDING"; // PENDING, SUCCESS, FAILED, REFUNDED
 
     @Column(length = 50)
-    private String gateway = "RAZORPAY";
+    @Builder.Default private String gateway = "RAZORPAY";
 
     @Column(name = "gateway_order_id", length = 200)
     private String gatewayOrderId;

@@ -15,7 +15,7 @@ import { Booking, User } from '../../core/models/models';
         <!-- Welcome Header -->
         <div class="welcome-section animate-fade-up">
           <div>
-            <h1>Welcome back, {{ user?.name?.split(' ')[0] }}! 👋</h1>
+            <h1>Welcome back, {{ user?.name ? user!.name.split(' ')[0] : 'User' }}! 👋</h1>
             <p class="subtitle">{{ greeting }}</p>
           </div>
           <div class="header-actions">

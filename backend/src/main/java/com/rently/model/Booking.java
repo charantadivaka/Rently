@@ -34,7 +34,7 @@ public class Booking {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private BookingStatus status = BookingStatus.PENDING;
+    @Builder.Default private BookingStatus status = BookingStatus.PENDING;
 
     @Column(name = "start_time", nullable = false)
     private LocalDateTime startTime;

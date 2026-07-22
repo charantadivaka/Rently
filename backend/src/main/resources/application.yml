@@ -3,14 +3,14 @@ spring:
     name: rently-backend
 
   datasource:
-    url: jdbc:mysql://localhost:3306/rently_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    url: ${DB_URL:jdbc:mysql://localhost:3306/rently_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
     username: root
-    password: yourpassword
+    password: Naruto@05
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: update
     show-sql: false
     properties:
       hibernate:
@@ -71,14 +71,14 @@ app:
 
 # Twilio SMS
 twilio:
-  account-sid: your_account_sid
-  auth-token: your_auth_token
-  from-number: +1xxxxxxxxxx
+  account-sid: ${TWILIO_ACCOUNT_SID:your_account_sid}
+  auth-token: ${TWILIO_AUTH_TOKEN:your_auth_token}
+  from-number: ${TWILIO_FROM_NUMBER:+1xxxxxxxxxx}
 
 # Razorpay
 razorpay:
-  key-id: your_key_id
-  key-secret: your_key_secret
+  key-id: ${RAZORPAY_KEY_ID:your_key_id}
+  key-secret: ${RAZORPAY_KEY_SECRET:your_key_secret}
   currency: INR
 
 # Logging

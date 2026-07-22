@@ -161,7 +161,7 @@ interface VehicleForm {
                 📍 Use My Current Location
               </button>
               <span *ngIf="form.locationLat" class="location-detected">
-                ✅ Location detected: {{ form.locationLat?.toFixed(4) }}, {{ form.locationLng?.toFixed(4) }}
+                ✅ Location detected: {{ form.locationLat.toFixed(4) }}, {{ form.locationLng?.toFixed(4) }}
               </span>
             </div>
 

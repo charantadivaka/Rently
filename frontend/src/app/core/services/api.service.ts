@@ -40,6 +40,10 @@ export class ApiService {
     return this.http.post<Booking>(`${this.BASE}/bookings`, payload);
   }
 
+  getBookingById(id: number): Observable<Booking> {
+    return this.http.get<Booking>(`${this.BASE}/bookings/${id}`);
+  }
+
   confirmBooking(id: number): Observable<Booking> {
     return this.http.put<Booking>(`${this.BASE}/bookings/${id}/confirm`, {});
   }

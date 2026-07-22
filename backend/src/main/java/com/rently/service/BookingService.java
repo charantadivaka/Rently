@@ -37,6 +37,7 @@ public class BookingService {
     private final UserRepository userRepository;
     private final ChatService chatService;
     private final NotificationService notificationService;
+    private final PaymentService paymentService;
 
     @Transactional
     public BookingResponse createBooking(BookingRequest req, String renterEmail) {
@@ -129,6 +130,9 @@ public class BookingService {
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
             throw new BusinessException("Booking must be CONFIRMED before starting ride");
         }
+        if (LocalDateTime.now().isBefore(booking.getStartTime())) {
+            throw new BusinessException("Cannot start ride before the scheduled start time");
+        }
         booking.setStatus(BookingStatus.ACTIVE);
         Booking updated = bookingRepository.save(booking);
         notificationService.notifyRideStarted(updated);
@@ -170,6 +174,11 @@ public class BookingService {
 
         if (booking.getStatus() == BookingStatus.ACTIVE || booking.getStatus() == BookingStatus.COMPLETED) {
             throw new BusinessException("Cannot cancel a booking that is ACTIVE or COMPLETED");
+        }
+
+        if (booking.getStatus() == BookingStatus.CONFIRMED) {
+            log.info("Processing refund for confirmed booking {}...", bookingId);
+            paymentService.refundPayment(bookingId);
         }
 
         booking.setStatus(BookingStatus.CANCELLED);
@@ -259,7 +268,7 @@ public class BookingService {
                         .id(b.getOwner().getId())
                         .name(b.getOwner().getName())
                         .profilePicUrl(b.getOwner().getProfilePicUrl())
-                        .avgRating(b.getOwner().getAvgRating().doubleValue())
+                        .avgRating(b.getOwner().getAvgRating() != null ? b.getOwner().getAvgRating().doubleValue() : 0.0)
                         .build())
                 .build();
     }

@@ -31,16 +31,16 @@ public class Inspection {
     private String notes;
 
     @Column(name = "damage_found")
-    private boolean damageFound = false;
+    @Builder.Default private boolean damageFound = false;
 
     @Column(name = "owner_signed")
-    private boolean ownerSigned = false;
+    @Builder.Default private boolean ownerSigned = false;
 
     @Column(name = "renter_signed")
-    private boolean renterSigned = false;
+    @Builder.Default private boolean renterSigned = false;
 
     @OneToMany(mappedBy = "inspection", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private List<InspectionMedia> mediaList = new ArrayList<>();
+    @Builder.Default private List<InspectionMedia> mediaList = new ArrayList<>();
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
