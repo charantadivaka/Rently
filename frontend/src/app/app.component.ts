@@ -1,5 +1,5 @@
 import { Component, OnInit } from '@angular/core';
-import { RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
+import { RouterOutlet, RouterLink, RouterLinkActive, Router, NavigationEnd } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { AuthService } from './core/services/auth.service';
 import { WebSocketService } from './core/services/websocket.service';
@@ -218,12 +218,19 @@ export class AppComponent implements OnInit {
 
   get isOwner(): boolean { return ['OWNER', 'BOTH', 'ADMIN'].includes(this.currentUser?.role ?? ''); }
   get isAdmin(): boolean { return this.currentUser?.role === 'ADMIN'; }
-  get isAuthPage(): boolean { return window.location.pathname.startsWith('/auth'); }
+  isAuthPage = false;
 
   constructor(
     private auth: AuthService,
-    private ws: WebSocketService
-  ) {}
+    private ws: WebSocketService,
+    private router: Router
+  ) {
+    this.router.events.subscribe(event => {
+      if (event instanceof NavigationEnd) {
+        this.isAuthPage = event.urlAfterRedirects.startsWith('/auth');
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.auth.currentUser$.subscribe(user => {

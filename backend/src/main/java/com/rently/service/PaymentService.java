@@ -115,6 +115,10 @@ public class PaymentService {
         Payment payment = paymentRepository.findByGatewayOrderId(req.getRazorpayOrderId())
                 .orElseThrow(() -> new BusinessException("Payment order not found"));
 
+        if (!"PENDING".equals(payment.getStatus())) {
+            throw new BusinessException("Payment is already processed");
+        }
+
         try {
             JSONObject options = new JSONObject();
             options.put("razorpay_order_id", req.getRazorpayOrderId());
@@ -138,8 +142,12 @@ public class PaymentService {
                 paymentRepository.save(payment);
                 throw new BusinessException("Payment signature verification failed");
             }
+        } catch (BusinessException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error verifying payment signature", e);
+            payment.setStatus("FAILED");
+            paymentRepository.save(payment);
             throw new BusinessException("Payment verification failed");
         }
     }

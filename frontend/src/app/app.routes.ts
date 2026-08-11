@@ -49,14 +49,14 @@ export const routes: Routes = [
     loadComponent: () => import('./modules/disputes/my-disputes.component').then(m => m.MyDisputesComponent)
   },
   {
-    path: 'disputes/:id',
-    canActivate: [authGuard],
-    loadComponent: () => import('./modules/disputes/dispute-detail.component').then(m => m.DisputeDetailComponent)
-  },
-  {
     path: 'disputes/raise/:bookingId',
     canActivate: [authGuard],
     loadComponent: () => import('./modules/disputes/raise-dispute.component').then(m => m.RaiseDisputeComponent)
+  },
+  {
+    path: 'disputes/:id',
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/disputes/dispute-detail.component').then(m => m.DisputeDetailComponent)
   },
   {
     path: 'reviews/leave/:bookingId',

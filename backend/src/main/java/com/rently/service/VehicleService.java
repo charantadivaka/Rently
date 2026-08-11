@@ -106,29 +106,36 @@ public class VehicleService {
         Vehicle savedVehicle = vehicleRepository.save(vehicle);
 
         Path uploadPath = Paths.get(VEHICLE_UPLOAD_DIR, savedVehicle.getId().toString());
-        Files.createDirectories(uploadPath);
+        try {
+            Files.createDirectories(uploadPath);
 
-        String normalizedBaseUrl = uploadBaseUrl.endsWith("/")
-                ? uploadBaseUrl.substring(0, uploadBaseUrl.length() - 1)
-                : uploadBaseUrl;
+            String normalizedBaseUrl = uploadBaseUrl.endsWith("/")
+                    ? uploadBaseUrl.substring(0, uploadBaseUrl.length() - 1)
+                    : uploadBaseUrl;
 
-        for (int i = 0; i < images.size(); i++) {
-            MultipartFile image = images.get(i);
-            String originalName = image.getOriginalFilename() != null ? image.getOriginalFilename() : "vehicle-image";
-            String filename = UUID.randomUUID() + "_" + originalName.replaceAll("\\s+", "_");
-            Path filePath = uploadPath.resolve(filename);
-            image.transferTo(filePath.toFile());
+            for (int i = 0; i < images.size(); i++) {
+                MultipartFile image = images.get(i);
+                String originalName = image.getOriginalFilename() != null ? image.getOriginalFilename() : "vehicle-image";
+                String filename = UUID.randomUUID() + "_" + originalName.replaceAll("\\s+", "_");
+                Path filePath = uploadPath.resolve(filename);
+                image.transferTo(filePath.toFile());
 
-            VehicleMedia media = VehicleMedia.builder()
-                    .vehicle(savedVehicle)
-                    .url(normalizedBaseUrl + "/vehicles/" + savedVehicle.getId() + "/" + filename)
-                    .mediaType(image.getContentType() != null && image.getContentType().startsWith("video") ? "VIDEO" : "IMAGE")
-                    .primary(i == primaryIndex)
-                    .build();
-            savedVehicle.getMediaList().add(media);
+                VehicleMedia media = VehicleMedia.builder()
+                        .vehicle(savedVehicle)
+                        .url(normalizedBaseUrl + "/vehicles/" + savedVehicle.getId() + "/" + filename)
+                        .mediaType(image.getContentType() != null && image.getContentType().startsWith("video") ? "VIDEO" : "IMAGE")
+                        .primary(i == primaryIndex)
+                        .build();
+                savedVehicle.getMediaList().add(media);
+            }
+
+            return vehicleRepository.save(savedVehicle);
+        } catch (Exception e) {
+            try {
+                org.springframework.util.FileSystemUtils.deleteRecursively(uploadPath);
+            } catch (IOException ignored) {}
+            throw e;
         }
-
-        return vehicleRepository.save(savedVehicle);
     }
 
     public List<Vehicle> myVehicles(String ownerEmail) {

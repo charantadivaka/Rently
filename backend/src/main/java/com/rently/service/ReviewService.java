@@ -70,7 +70,9 @@ public class ReviewService {
                 vehicle.setAvgRating(BigDecimal.valueOf(avg));
                 vehicleRepository.save(vehicle);
             }
-        } else {
+        }
+        
+        if (reviewee != null) {
             Double avg = reviewRepository.getAverageRatingForUser(reviewee.getId());
             if (avg != null) {
                 reviewee.setAvgRating(BigDecimal.valueOf(avg));

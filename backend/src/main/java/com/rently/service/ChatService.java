@@ -86,7 +86,7 @@ public class ChatService {
     }
 
     public Page<MessageDto> getRoomMessages(Long roomId, String userEmail, Pageable pageable) {
-        User user = userRepository.findByEmail(userEmail).orElseThrow();
+        User user = userRepository.findByEmail(userEmail).orElseThrow(() -> new BusinessException("User not found"));
         ChatRoom room = chatRoomRepository.findById(roomId)
                 .orElseThrow(() -> new ResourceNotFoundException("ChatRoom", roomId));
 
@@ -99,13 +99,14 @@ public class ChatService {
     }
 
     public List<ChatRoom> getUserRooms(String email) {
-        User user = userRepository.findByEmail(email).orElseThrow();
+        User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
         return chatRoomRepository.findByOwnerIdOrRenterIdOrderByCreatedAtDesc(user.getId(), user.getId());
     }
 
-    public void updatePresence(Long roomId, Long userId) {
+    public void updatePresence(Long roomId, String email) {
+        User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
         String key = String.format(PRESENCE_KEY_PREFIX, roomId);
-        redisTemplate.opsForSet().add(key, userId.toString());
+        redisTemplate.opsForSet().add(key, user.getId().toString());
         redisTemplate.expire(key, PRESENCE_TTL);
     }
 

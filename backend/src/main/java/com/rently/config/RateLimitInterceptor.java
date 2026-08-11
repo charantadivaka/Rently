@@ -16,12 +16,15 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class RateLimitInterceptor implements HandlerInterceptor {
 
-    private final Map<String, Bucket> cache = new ConcurrentHashMap<>();
+    private final Map<String, Bucket> cache = java.util.Collections.synchronizedMap(
+        new java.util.LinkedHashMap<String, Bucket>(1000, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, Bucket> eldest) {
+                return size() > 10000;
+            }
+        });
 
     private Bucket resolveBucket(String ip) {
-        if (cache.size() > 10000) {
-            cache.clear(); // Simple eviction to prevent OOM
-        }
         return cache.computeIfAbsent(ip, this::newBucket);
     }
 

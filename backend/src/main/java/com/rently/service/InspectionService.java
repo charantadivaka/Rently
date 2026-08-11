@@ -79,7 +79,8 @@ public class InspectionService {
         Files.createDirectories(uploadPath);
 
         for (MultipartFile file : files) {
-            String filename = UUID.randomUUID() + "_" + file.getOriginalFilename();
+            String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "inspection-file";
+            String filename = UUID.randomUUID() + "_" + originalName.replaceAll("\\s+", "_");
             Path filePath = uploadPath.resolve(filename);
             file.transferTo(filePath.toFile());
 
@@ -108,7 +109,7 @@ public class InspectionService {
         Inspection inspection = inspectionRepository.findById(inspectionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Inspection", inspectionId));
 
-        User user = userRepository.findByEmail(userEmail).orElseThrow();
+        User user = userRepository.findByEmail(userEmail).orElseThrow(() -> new BusinessException("User not found"));
         Booking booking = inspection.getBooking();
 
         if (booking.getOwner().getId().equals(user.getId())) {
@@ -124,7 +125,7 @@ public class InspectionService {
     }
 
     public List<Inspection> getBookingInspections(Long bookingId, String userEmail) {
-        User user = userRepository.findByEmail(userEmail).orElseThrow();
+        User user = userRepository.findByEmail(userEmail).orElseThrow(() -> new BusinessException("User not found"));
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
 

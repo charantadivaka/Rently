@@ -43,6 +43,10 @@ public class TrackingService {
         Booking booking = bookingRepository.findById(req.getBookingId())
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", req.getBookingId()));
 
+        if (!booking.getRenter().getEmail().equals(renterEmail)) {
+            throw new BusinessException("Only the renter can send GPS pings for this booking");
+        }
+
         if (booking.getStatus() != BookingStatus.ACTIVE) {
             throw new BusinessException("Ride is not active");
         }

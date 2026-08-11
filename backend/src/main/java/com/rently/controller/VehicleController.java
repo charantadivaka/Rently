@@ -2,6 +2,7 @@ package com.rently.controller;
 
 import com.rently.model.Vehicle;
 import com.rently.model.VehicleAvailability;
+import com.rently.dto.vehicle.VehicleResponse;
 import com.rently.service.VehicleService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -34,33 +35,33 @@ public class VehicleController {
 
     @GetMapping("/search")
     @Operation(summary = "Search available vehicles with optional filters")
-    public ResponseEntity<Page<Vehicle>> search(
+    public ResponseEntity<Page<VehicleResponse>> search(
             @RequestParam(required = false) String type,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
             @PageableDefault(size = 12, sort = "avgRating") Pageable pageable) {
-        return ResponseEntity.ok(vehicleService.search(type, minPrice, maxPrice, pageable));
+        return ResponseEntity.ok(vehicleService.search(type, minPrice, maxPrice, pageable).map(VehicleResponse::fromEntity));
     }
 
     @GetMapping("/nearby")
     @Operation(summary = "Find vehicles near a GPS coordinate (within radius km)")
-    public ResponseEntity<List<Vehicle>> nearby(
+    public ResponseEntity<List<VehicleResponse>> nearby(
             @RequestParam double lat,
             @RequestParam double lng,
             @RequestParam(defaultValue = "10") double radius) {
-        return ResponseEntity.ok(vehicleService.nearby(lat, lng, radius));
+        return ResponseEntity.ok(vehicleService.nearby(lat, lng, radius).stream().map(VehicleResponse::fromEntity).toList());
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Get vehicle details by ID")
-    public ResponseEntity<Vehicle> getById(@PathVariable Long id) {
-        return ResponseEntity.ok(vehicleService.getById(id));
+    public ResponseEntity<VehicleResponse> getById(@PathVariable Long id) {
+        return ResponseEntity.ok(VehicleResponse.fromEntity(vehicleService.getById(id)));
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAnyRole('OWNER', 'BOTH', 'ADMIN')")
     @Operation(summary = "Create a new vehicle listing with photos")
-    public ResponseEntity<Vehicle> createVehicle(
+    public ResponseEntity<VehicleResponse> createVehicle(
             @RequestParam String vehicleType,
             @RequestParam String brand,
             @RequestParam String model,
@@ -86,13 +87,13 @@ public class VehicleController {
                 securityDeposit, locationAddress, locationLat, locationLng,
                 description, primaryIndex, images, userDetails.getUsername()
         );
-        return ResponseEntity.status(HttpStatus.CREATED).body(vehicle);
+        return ResponseEntity.status(HttpStatus.CREATED).body(VehicleResponse.fromEntity(vehicle));
     }
 
     @GetMapping("/my")
     @Operation(summary = "Get all vehicles owned by current user")
-    public ResponseEntity<List<Vehicle>> myVehicles(@AuthenticationPrincipal UserDetails userDetails) {
-        return ResponseEntity.ok(vehicleService.myVehicles(userDetails.getUsername()));
+    public ResponseEntity<List<VehicleResponse>> myVehicles(@AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(vehicleService.myVehicles(userDetails.getUsername()).stream().map(VehicleResponse::fromEntity).toList());
     }
 
     @GetMapping("/{id}/availability")

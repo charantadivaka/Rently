@@ -19,8 +19,10 @@ public class BookingResponse {
     private BigDecimal securityDeposit;
     private BigDecimal totalAmount;
     private String pickupLocation;
+    private boolean surgePriceApplied;
     private VehicleSummary vehicle;
     private UserSummary owner;
+    private UserSummary renter;
 
     @Data @Builder
     public static class VehicleSummary {

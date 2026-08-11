@@ -35,12 +35,17 @@ public class AuthService {
             throw new BusinessException("Phone already registered: " + req.getPhone());
         }
 
+        String requestedRole = req.getRole().toUpperCase();
+        if (!"RENTER".equals(requestedRole) && !"OWNER".equals(requestedRole) && !"BOTH".equals(requestedRole)) {
+            throw new BusinessException("Invalid role provided");
+        }
+
         User user = User.builder()
                 .name(req.getName())
                 .email(req.getEmail())
                 .phone(req.getPhone())
                 .passwordHash(passwordEncoder.encode(req.getPassword()))
-                .role(UserRole.valueOf(req.getRole().toUpperCase()))
+                .role(UserRole.valueOf(requestedRole))
                 .build();
 
         User saved = userRepository.save(user);

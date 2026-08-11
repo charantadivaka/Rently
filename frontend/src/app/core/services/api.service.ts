@@ -17,7 +17,7 @@ export class ApiService {
   // ── Vehicles ──────────────────────────────────────────────
   searchVehicles(params: { type?: string; minPrice?: number; maxPrice?: number; page?: number; size?: number }): Observable<PageResponse<Vehicle>> {
     let p = new HttpParams();
-    Object.entries(params).forEach(([k, v]) => { if (v !== undefined) p = p.set(k, v); });
+    Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') p = p.set(k, v); });
     return this.http.get<PageResponse<Vehicle>>(`${this.BASE}/vehicles/search`, { params: p });
   }
 

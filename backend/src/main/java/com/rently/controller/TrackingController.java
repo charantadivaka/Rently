@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
@@ -50,6 +51,7 @@ public class TrackingController {
     }
 
     @PutMapping("/sos/{sosId}/resolve")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Resolve an active SOS event (admin only)")
     public ResponseEntity<Void> resolveSos(
             @PathVariable Long sosId,

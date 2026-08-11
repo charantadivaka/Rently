@@ -1,48 +1,87 @@
 package com.rently.util;
 
 import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.Base64;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 @Slf4j
 @Component
 public class EncryptionUtil {
 
     private static final String ALGORITHM = "AES";
+    private static final String CIPHER_TRANSFORMATION = "AES/GCM/NoPadding";
+    private static final int GCM_IV_LENGTH = 12;
+    private static final int GCM_TAG_LENGTH = 128;
     
-    // We should use a proper 32-byte key for AES-256 (or 16-byte for AES-128)
-    // injected from application.properties, with a fallback.
-    @Value("${chat.encryption.key:12345678901234567890123456789012}")
+    @Value("${chat.encryption.key}")
     private String secretKey;
 
     public String encrypt(String plainText) {
-        if (plainText == null) return null;
+        if (!StringUtils.hasText(plainText)) return plainText;
+        if (secretKey == null || secretKey.length() < 16) {
+            log.error("Invalid encryption key length");
+            throw new RuntimeException("Encryption error");
+        }
         try {
-            SecretKeySpec keySpec = new SecretKeySpec(secretKey.getBytes(), ALGORITHM);
-            Cipher cipher = Cipher.getInstance(ALGORITHM);
-            cipher.init(Cipher.ENCRYPT_MODE, keySpec);
-            byte[] encryptedBytes = cipher.doFinal(plainText.getBytes());
-            return Base64.getEncoder().encodeToString(encryptedBytes);
+            byte[] iv = new byte[GCM_IV_LENGTH];
+            new SecureRandom().nextBytes(iv);
+            
+            SecretKeySpec keySpec = new SecretKeySpec(secretKey.getBytes(StandardCharsets.UTF_8), ALGORITHM);
+            GCMParameterSpec gcmParameterSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
+            
+            Cipher cipher = Cipher.getInstance(CIPHER_TRANSFORMATION);
+            cipher.init(Cipher.ENCRYPT_MODE, keySpec, gcmParameterSpec);
+            
+            byte[] encryptedBytes = cipher.doFinal(plainText.getBytes(StandardCharsets.UTF_8));
+            
+            ByteBuffer byteBuffer = ByteBuffer.allocate(iv.length + encryptedBytes.length);
+            byteBuffer.put(iv);
+            byteBuffer.put(encryptedBytes);
+            
+            return Base64.getEncoder().encodeToString(byteBuffer.array());
         } catch (Exception e) {
             log.error("Error encrypting message: {}", e.getMessage());
-            return plainText; // Fallback to plain text on error
+            throw new RuntimeException("Encryption error");
         }
     }
 
     public String decrypt(String encryptedText) {
-        if (encryptedText == null) return null;
+        if (!StringUtils.hasText(encryptedText)) return encryptedText;
+        if (secretKey == null || secretKey.length() < 16) {
+            log.error("Invalid encryption key length");
+            throw new RuntimeException("Decryption error");
+        }
         try {
-            SecretKeySpec keySpec = new SecretKeySpec(secretKey.getBytes(), ALGORITHM);
-            Cipher cipher = Cipher.getInstance(ALGORITHM);
-            cipher.init(Cipher.DECRYPT_MODE, keySpec);
-            byte[] decryptedBytes = cipher.doFinal(Base64.getDecoder().decode(encryptedText));
-            return new String(decryptedBytes);
+            byte[] cipherMessage = Base64.getDecoder().decode(encryptedText);
+            if (cipherMessage.length < GCM_IV_LENGTH) {
+                throw new IllegalArgumentException("Invalid encrypted payload");
+            }
+            
+            byte[] iv = new byte[GCM_IV_LENGTH];
+            System.arraycopy(cipherMessage, 0, iv, 0, GCM_IV_LENGTH);
+            
+            byte[] encryptedBytes = new byte[cipherMessage.length - GCM_IV_LENGTH];
+            System.arraycopy(cipherMessage, GCM_IV_LENGTH, encryptedBytes, 0, cipherMessage.length - GCM_IV_LENGTH);
+            
+            SecretKeySpec keySpec = new SecretKeySpec(secretKey.getBytes(StandardCharsets.UTF_8), ALGORITHM);
+            GCMParameterSpec gcmParameterSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
+            
+            Cipher cipher = Cipher.getInstance(CIPHER_TRANSFORMATION);
+            cipher.init(Cipher.DECRYPT_MODE, keySpec, gcmParameterSpec);
+            
+            byte[] decryptedBytes = cipher.doFinal(encryptedBytes);
+            return new String(decryptedBytes, StandardCharsets.UTF_8);
         } catch (Exception e) {
             log.error("Error decrypting message: {}", e.getMessage());
-            return encryptedText; // Fallback to encrypted text or original text if not base64/aes
+            throw new RuntimeException("Decryption error");
         }
     }
 }

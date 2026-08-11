@@ -3,9 +3,8 @@ import { Observable, Subject } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Message } from '../models/models';
 
-// NOTE: Install: npm install @stomp/rx-stomp sockjs-client
-declare const SockJS: any;
-declare const Stomp: any;
+import SockJS from 'sockjs-client';
+import { Stomp } from '@stomp/stompjs';
 
 @Injectable({ providedIn: 'root' })
 export class WebSocketService implements OnDestroy {

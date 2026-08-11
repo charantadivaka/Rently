@@ -69,8 +69,7 @@ public class ChatController {
     public void handlePresence(@Payload String roomIdStr, Principal principal) {
         try {
             Long roomId = Long.parseLong(roomIdStr);
-            // Extract userId from principal - simplified
-            chatService.updatePresence(roomId, 0L);
+            chatService.updatePresence(roomId, principal.getName());
         } catch (Exception ignored) {}
     }
 }

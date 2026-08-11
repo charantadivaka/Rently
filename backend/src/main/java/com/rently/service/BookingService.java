@@ -59,7 +59,9 @@ public class BookingService {
             throw new BusinessException("Start time must be before end time");
         }
 
-        if (bookingRepository.existsConflictingBooking(vehicle.getId(), req.getStartTime(), req.getEndTime())) {
+        if (bookingRepository.existsConflictingBooking(
+                vehicle.getId(), req.getStartTime(), req.getEndTime(), 
+                java.util.List.of(BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.ACTIVE))) {
             throw new BusinessException("Vehicle is already booked for the selected time slot");
         }
 
@@ -118,10 +120,7 @@ public class BookingService {
         if (booking.getStatus() != BookingStatus.PENDING) {
             throw new BusinessException("Booking is not in PENDING state");
         }
-        booking.setStatus(BookingStatus.CONFIRMED);
-        Booking updated = bookingRepository.save(booking);
-        notificationService.notifyBookingConfirmed(updated);
-        return toResponse(updated);
+        throw new BusinessException("Bookings are automatically confirmed upon successful payment. Manual confirmation is not allowed.");
     }
 
     @Transactional
@@ -178,7 +177,12 @@ public class BookingService {
 
         if (booking.getStatus() == BookingStatus.CONFIRMED) {
             log.info("Processing refund for confirmed booking {}...", bookingId);
-            paymentService.refundPayment(bookingId);
+            try {
+                paymentService.refundPayment(bookingId);
+            } catch (Exception e) {
+                log.error("Refund failed for booking {}", bookingId, e);
+                throw new BusinessException("Cannot cancel booking because refund failed: " + e.getMessage());
+            }
         }
 
         booking.setStatus(BookingStatus.CANCELLED);
@@ -188,12 +192,12 @@ public class BookingService {
     }
 
     public Page<BookingResponse> getRenterBookings(String email, Pageable pageable) {
-        User user = userRepository.findByEmail(email).orElseThrow();
+        User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
         return bookingRepository.findByRenterIdOrderByCreatedAtDesc(user.getId(), pageable).map(this::toResponse);
     }
 
     public Page<BookingResponse> getOwnerBookings(String email, Pageable pageable) {
-        User user = userRepository.findByEmail(email).orElseThrow();
+        User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
         return bookingRepository.findByOwnerIdOrderByCreatedAtDesc(user.getId(), pageable).map(this::toResponse);
     }
 
@@ -208,7 +212,7 @@ public class BookingService {
     private Booking getAndValidateOwnerAccess(Long bookingId, String ownerEmail) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
-        User owner = userRepository.findByEmail(ownerEmail).orElseThrow();
+        User owner = userRepository.findByEmail(ownerEmail).orElseThrow(() -> new BusinessException("User not found"));
         if (!booking.getOwner().getId().equals(owner.getId())) {
             throw new BusinessException("Not authorized for this booking");
         }
@@ -218,7 +222,7 @@ public class BookingService {
     private Booking getAndValidateRenterAccess(Long bookingId, String renterEmail) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
-        User renter = userRepository.findByEmail(renterEmail).orElseThrow();
+        User renter = userRepository.findByEmail(renterEmail).orElseThrow(() -> new BusinessException("User not found"));
         if (!booking.getRenter().getId().equals(renter.getId())) {
             throw new BusinessException("Not authorized for this booking");
         }
@@ -245,6 +249,12 @@ public class BookingService {
                 .filter(VehicleMedia::isPrimary).map(VehicleMedia::getUrl)
                 .findFirst().orElse(null);
 
+        boolean surgeApplied = false;
+        BigDecimal expectedBase = b.getVehicle().getBasePricePerHour().multiply(b.getTotalHours()).setScale(2, RoundingMode.HALF_UP);
+        if (b.getBaseAmount().compareTo(expectedBase) > 0) {
+            surgeApplied = true;
+        }
+
         return BookingResponse.builder()
                 .id(b.getId())
                 .bookingCode(b.getBookingCode())
@@ -257,6 +267,7 @@ public class BookingService {
                 .securityDeposit(b.getSecurityDeposit())
                 .totalAmount(b.getTotalAmount())
                 .pickupLocation(b.getPickupLocation())
+                .surgePriceApplied(surgeApplied)
                 .vehicle(BookingResponse.VehicleSummary.builder()
                         .id(b.getVehicle().getId())
                         .brand(b.getVehicle().getBrand())
@@ -269,6 +280,12 @@ public class BookingService {
                         .name(b.getOwner().getName())
                         .profilePicUrl(b.getOwner().getProfilePicUrl())
                         .avgRating(b.getOwner().getAvgRating() != null ? b.getOwner().getAvgRating().doubleValue() : 0.0)
+                        .build())
+                .renter(BookingResponse.UserSummary.builder()
+                        .id(b.getRenter().getId())
+                        .name(b.getRenter().getName())
+                        .profilePicUrl(b.getRenter().getProfilePicUrl())
+                        .avgRating(b.getRenter().getAvgRating() != null ? b.getRenter().getAvgRating().doubleValue() : 0.0)
                         .build())
                 .build();
     }

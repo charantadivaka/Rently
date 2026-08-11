@@ -24,16 +24,16 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByVehicleIdAndStatusIn(Long vehicleId, List<BookingStatus> statuses);
 
-    // Check for conflicting bookings
     @Query("SELECT COUNT(b) > 0 FROM Booking b WHERE b.vehicle.id = :vehicleId " +
-           "AND b.status IN ('PENDING','CONFIRMED','ACTIVE') " +
+           "AND b.status IN :statuses " +
            "AND b.startTime < :endTime AND b.endTime > :startTime")
     boolean existsConflictingBooking(@Param("vehicleId") Long vehicleId,
                                      @Param("startTime") LocalDateTime startTime,
-                                     @Param("endTime") LocalDateTime endTime);
+                                     @Param("endTime") LocalDateTime endTime,
+                                     @Param("statuses") List<BookingStatus> statuses);
 
     List<Booking> findByStatusAndStartTimeBefore(BookingStatus status, LocalDateTime time);
 
-    @Query("SELECT b FROM Booking b WHERE b.status = 'ACTIVE' AND b.renter.id = :userId")
-    Optional<Booking> findActiveBookingByRenter(@Param("userId") Long userId);
+    @Query("SELECT b FROM Booking b WHERE b.status = :status AND b.renter.id = :userId")
+    Optional<Booking> findActiveBookingByRenter(@Param("status") BookingStatus status, @Param("userId") Long userId);
 }

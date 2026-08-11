@@ -72,7 +72,7 @@ public class DisputeService {
     }
 
     public List<DisputeResponse> getMyDisputes(String userEmail) {
-        User user = userRepository.findByEmail(userEmail).orElseThrow();
+        User user = userRepository.findByEmail(userEmail).orElseThrow(() -> new BusinessException("User not found"));
         return disputeRepository.findByRaisedById(user.getId()).stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());

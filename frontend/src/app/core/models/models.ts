@@ -71,13 +71,15 @@ export interface Booking {
   ownerPayout?: number;
   pickupLocation?: string;
   dropoffLocation?: string;
+  surgePriceApplied?: boolean;
   vehicle: VehicleSummary;
   owner: UserSummary;
+  renter: UserSummary;
   createdAt?: string;
 }
 
 export type BookingStatus =
-  'PENDING' | 'CONFIRMED' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED' | 'DISPUTED';
+  'PENDING' | 'CONFIRMED' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED' | 'DISPUTED' | 'IN_REVIEW';
 
 export interface VehicleSummary {
   id: number;
