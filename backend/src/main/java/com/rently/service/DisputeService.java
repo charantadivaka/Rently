@@ -35,19 +35,35 @@ public class DisputeService {
         Booking booking = bookingRepository.findById(req.getBookingId())
                 .orElseThrow(() -> new BusinessException("Booking not found"));
 
-        if (!booking.getOwner().getId().equals(user.getId()) && !booking.getRenter().getId().equals(user.getId())) {
+        boolean isOwner = booking.getOwner().getId().equals(user.getId());
+        boolean isRenter = booking.getRenter().getId().equals(user.getId());
+        if (!isOwner && !isRenter) {
             throw new BusinessException("Only the owner or renter can raise a dispute for this booking");
         }
+
+        User againstUser = isRenter ? booking.getOwner() : booking.getRenter();
 
         Dispute dispute = Dispute.builder()
                 .booking(booking)
                 .raisedBy(user)
+                .againstUser(againstUser)
+                .type(mapDisputeType(req.getReason()))
                 .reason(req.getReason())
                 .description(req.getDescription())
                 .status("PENDING")
                 .build();
 
         disputeRepository.save(dispute);
+    }
+
+    private String mapDisputeType(String reason) {
+        if (reason == null) return "OTHER";
+        String upper = reason.trim().toUpperCase();
+        if (upper.contains("DAMAGE")) return "DAMAGE";
+        if (upper.contains("PAYMENT")) return "PAYMENT";
+        if (upper.contains("LATE")) return "LATE_RETURN";
+        if (upper.contains("BEHAVIOUR") || upper.contains("BEHAVIOR")) return "BEHAVIOUR";
+        return "OTHER";
     }
 
     @Transactional

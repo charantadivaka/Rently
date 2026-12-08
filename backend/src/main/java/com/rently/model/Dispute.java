@@ -23,6 +23,14 @@ public class Dispute {
     @JoinColumn(name = "raised_by", nullable = false)
     private User raisedBy;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "against_user", nullable = false)
+    private User againstUser;
+
+    @Column(nullable = false, length = 50)
+    @Builder.Default
+    private String type = "OTHER";
+
     @Column(nullable = false)
     private String reason;
 

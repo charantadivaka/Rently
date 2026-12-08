@@ -65,7 +65,7 @@ jwt:
 # Chat Configuration
 chat:
   encryption:
-    key: ${CHAT_ENCRYPTION_KEY:changeme_1234567890123456789012345678}
+    key: ${CHAT_ENCRYPTION_KEY:changeme_12345678901234567890123}
 
 # Application config
 app:
