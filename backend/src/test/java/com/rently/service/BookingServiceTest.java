@@ -25,8 +25,10 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -46,6 +48,9 @@ class BookingServiceTest {
 
     @Mock
     private NotificationService notificationService;
+
+    @Mock
+    private PaymentService paymentService;
 
     @InjectMocks
     private BookingService bookingService;
@@ -81,7 +86,7 @@ class BookingServiceTest {
 
         when(userRepository.findByEmail(anyString())).thenReturn(Optional.of(renter));
         when(vehicleRepository.findById(anyLong())).thenReturn(Optional.of(vehicle));
-        when(bookingRepository.existsConflictingBooking(eq(1L), any(LocalDateTime.class), any(LocalDateTime.class)))
+        when(bookingRepository.existsConflictingBooking(eq(1L), any(LocalDateTime.class), any(LocalDateTime.class), anyList()))
                 .thenReturn(false);
 
         Booking savedBooking = Booking.builder()
@@ -91,6 +96,12 @@ class BookingServiceTest {
                 .owner(owner)
                 .renter(renter)
                 .status(BookingStatus.PENDING)
+                .startTime(req.getStartTime())
+                .endTime(req.getEndTime())
+                .totalHours(new BigDecimal("2.00"))
+                .baseAmount(new BigDecimal("200.00"))
+                .platformFee(new BigDecimal("30.00"))
+                .securityDeposit(new BigDecimal("500.00"))
                 .totalAmount(new BigDecimal("730.00")) // 200 base + 30 fee + 500 deposit
                 .build();
                 
@@ -115,7 +126,7 @@ class BookingServiceTest {
         when(userRepository.findByEmail(anyString())).thenReturn(Optional.of(renter));
         when(vehicleRepository.findById(anyLong())).thenReturn(Optional.of(vehicle));
         
-        when(bookingRepository.existsConflictingBooking(eq(1L), any(LocalDateTime.class), any(LocalDateTime.class)))
+        when(bookingRepository.existsConflictingBooking(eq(1L), any(LocalDateTime.class), any(LocalDateTime.class), anyList()))
                 .thenReturn(true);
 
         BusinessException exception = assertThrows(BusinessException.class, () -> 
