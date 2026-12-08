@@ -1,0 +1,11 @@
+# Local development fallback configuration
+jwt:
+  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+
+chat:
+  encryption:
+    key: ${CHAT_ENCRYPTION_KEY:changeme_12345678901234567890123}
+
+logging:
+  level:
+    com.rently: DEBUG
