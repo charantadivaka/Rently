@@ -1,12 +1,19 @@
 # Dependencies
 node_modules/
-/dist/
-/.angular/
-/.cache/
+dist/
+.angular/
+.cache/
 
 # Maven/Java build files
 **/target/
 *.class
+
+# Runtime logs & uploads
+logs/
+*.log
+*.gz
+uploads/
+
 
 # Environment files
 .env
