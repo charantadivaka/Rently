@@ -12,8 +12,8 @@ public class StaticResourceConfig implements WebMvcConfigurer {
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        Path uploadRoot = Paths.get("uploads").toAbsolutePath().normalize();
-        registry.addResourceHandler("/uploads/**")
-                .addResourceLocations("file:" + uploadRoot + "/");
+        Path vehicleUploadRoot = Paths.get("uploads", "vehicles").toAbsolutePath().normalize();
+        registry.addResourceHandler("/uploads/vehicles/**")
+                .addResourceLocations("file:" + vehicleUploadRoot + "/");
     }
 }

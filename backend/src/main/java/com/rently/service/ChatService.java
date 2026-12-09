@@ -1,5 +1,6 @@
 package com.rently.service;
 
+import com.rently.dto.chat.ChatRoomDto;
 import com.rently.dto.chat.MessageDto;
 import com.rently.dto.chat.SendMessageRequest;
 import com.rently.exception.BusinessException;
@@ -85,6 +86,7 @@ public class ChatService {
         return dto;
     }
 
+    @Transactional
     public Page<MessageDto> getRoomMessages(Long roomId, String userEmail, Pageable pageable) {
         User user = userRepository.findByEmail(userEmail).orElseThrow(() -> new BusinessException("User not found"));
         ChatRoom room = chatRoomRepository.findById(roomId)
@@ -98,9 +100,13 @@ public class ChatService {
         return messageRepository.findByRoomIdAndDeletedFalseOrderBySentAtAsc(roomId, pageable).map(this::toDto);
     }
 
-    public List<ChatRoom> getUserRooms(String email) {
+    @Transactional(readOnly = true)
+    public List<ChatRoomDto> getUserRooms(String email) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
-        return chatRoomRepository.findByOwnerIdOrRenterIdOrderByCreatedAtDesc(user.getId(), user.getId());
+        return chatRoomRepository.findByOwnerIdOrRenterIdOrderByCreatedAtDesc(user.getId(), user.getId())
+                .stream()
+                .map(ChatRoomDto::fromEntity)
+                .toList();
     }
 
     public void updatePresence(Long roomId, String email) {

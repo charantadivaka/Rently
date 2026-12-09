@@ -1,45 +1,47 @@
 package com.rently.service;
 
 import com.rently.exception.BusinessException;
+import com.rently.exception.ForbiddenException;
 import com.rently.exception.ResourceNotFoundException;
 import com.rently.model.Booking;
 import com.rently.model.Inspection;
 import com.rently.model.InspectionMedia;
 import com.rently.model.User;
 import com.rently.model.enums.BookingStatus;
+import com.rently.model.enums.UserRole;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.InspectionRepository;
 import com.rently.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
-import java.util.UUID;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class InspectionService {
 
+    private static final long MAX_INSPECTION_FILE_BYTES = 15L * 1024 * 1024;
+
     private final InspectionRepository inspectionRepository;
     private final BookingRepository bookingRepository;
     private final UserRepository userRepository;
-
-    private static final String UPLOAD_DIR = "uploads/inspections";
+    private final FileStorageService fileStorageService;
 
     @Transactional
     public Inspection submitInspection(Long bookingId, String inspectionType,
                                         String notes, boolean damageFound,
                                         List<MultipartFile> files,
-                                        String userEmail) throws IOException {
+                                        String userEmail) {
+        if (files == null || files.isEmpty()) {
+            throw new BusinessException("At least one inspection photo or video is required");
+        }
+
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new BusinessException("User not found"));
 
@@ -50,7 +52,7 @@ public class InspectionService {
         boolean isOwner = booking.getOwner().getId().equals(user.getId());
         boolean isRenter = booking.getRenter().getId().equals(user.getId());
         if (!isOwner && !isRenter) {
-            throw new BusinessException("Not authorized for this booking");
+            throw new ForbiddenException("Not authorized for this booking");
         }
 
         // Validate state
@@ -59,6 +61,9 @@ public class InspectionService {
         }
         if ("POST".equals(inspectionType) && booking.getStatus() != BookingStatus.ACTIVE) {
             throw new BusinessException("Post-inspection only allowed for ACTIVE bookings");
+        }
+        if (!"PRE".equals(inspectionType) && !"POST".equals(inspectionType)) {
+            throw new BusinessException("Invalid inspection type: " + inspectionType);
         }
 
         // Check no duplicate
@@ -74,19 +79,13 @@ public class InspectionService {
                 .damageFound(damageFound)
                 .build();
 
-        // Save media files
-        Path uploadPath = Paths.get(UPLOAD_DIR, bookingId.toString());
-        Files.createDirectories(uploadPath);
-
         for (MultipartFile file : files) {
-            String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "inspection-file";
-            String filename = UUID.randomUUID() + "_" + originalName.replaceAll("\\s+", "_");
-            Path filePath = uploadPath.resolve(filename);
-            file.transferTo(filePath.toFile());
+            String filename = fileStorageService.storeFile(
+                    file, "inspections/" + bookingId, FileStorageService.INSPECTION_TYPES, MAX_INSPECTION_FILE_BYTES, null);
 
             InspectionMedia media = InspectionMedia.builder()
                     .inspection(inspection)
-                    .url("/api/uploads/inspections/" + bookingId + "/" + filename)
+                    .url("/api/v1/inspections/files/" + bookingId + "/" + filename)
                     .mediaType(file.getContentType() != null && file.getContentType().startsWith("video") ? "VIDEO" : "IMAGE")
                     .build();
             inspection.getMediaList().add(media);
@@ -102,6 +101,20 @@ public class InspectionService {
         }
 
         return saved;
+    }
+
+    public Resource loadInspectionFile(Long bookingId, String filename, String requesterEmail) {
+        User requester = userRepository.findByEmail(requesterEmail)
+                .orElseThrow(() -> new BusinessException("User not found"));
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
+
+        boolean isParticipant = booking.getOwner().getId().equals(requester.getId())
+                || booking.getRenter().getId().equals(requester.getId());
+        if (!isParticipant && requester.getRole() != UserRole.ADMIN) {
+            throw new ForbiddenException("Not authorized to access this inspection file");
+        }
+        return fileStorageService.loadFile("inspections/" + bookingId, filename);
     }
 
     @Transactional

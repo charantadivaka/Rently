@@ -4,13 +4,14 @@ import com.rently.service.InspectionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
 import java.util.List;
 
 @RestController
@@ -29,7 +30,7 @@ public class InspectionController {
             @RequestParam("notes") String notes,
             @RequestParam("damageFound") boolean damageFound,
             @RequestParam("files") List<MultipartFile> files,
-            @AuthenticationPrincipal UserDetails userDetails) throws IOException {
+            @AuthenticationPrincipal UserDetails userDetails) {
         inspectionService.submitInspection(bookingId, inspectionType, notes, damageFound, files,
                 userDetails.getUsername());
         return ResponseEntity.ok().build();
@@ -42,5 +43,17 @@ public class InspectionController {
             @AuthenticationPrincipal UserDetails userDetails) {
         inspectionService.signInspection(id, userDetails.getUsername());
         return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/files/{bookingId}/{filename:.+}")
+    @Operation(summary = "Download an authorized inspection media file")
+    public ResponseEntity<Resource> getInspectionFile(
+            @PathVariable Long bookingId,
+            @PathVariable String filename,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        Resource resource = inspectionService.loadInspectionFile(bookingId, filename, userDetails.getUsername());
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(resource);
     }
 }

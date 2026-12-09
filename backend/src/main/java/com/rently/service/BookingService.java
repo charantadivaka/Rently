@@ -191,16 +191,19 @@ public class BookingService {
         return toResponse(bookingRepository.save(booking));
     }
 
+    @Transactional(readOnly = true)
     public Page<BookingResponse> getRenterBookings(String email, Pageable pageable) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
         return bookingRepository.findByRenterIdOrderByCreatedAtDesc(user.getId(), pageable).map(this::toResponse);
     }
 
+    @Transactional(readOnly = true)
     public Page<BookingResponse> getOwnerBookings(String email, Pageable pageable) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
         return bookingRepository.findByOwnerIdOrderByCreatedAtDesc(user.getId(), pageable).map(this::toResponse);
     }
 
+    @Transactional(readOnly = true)
     public BookingResponse getBookingById(Long bookingId, String email) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
         Booking booking = getAndValidateAccess(bookingId, user.getId());

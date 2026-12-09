@@ -2,8 +2,9 @@ package com.rently.controller;
 
 import com.rently.dto.auth.AuthResponse;
 import com.rently.dto.auth.LoginRequest;
-import com.rently.dto.auth.RegisterRequest;
 import com.rently.dto.auth.RefreshTokenRequest;
+import com.rently.dto.auth.RegisterRequest;
+import com.rently.dto.auth.UserProfileDto;
 import com.rently.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -43,7 +44,7 @@ public class AuthController {
 
     @GetMapping("/me")
     @Operation(summary = "Get currently authenticated user profile")
-    public ResponseEntity<?> me(@AuthenticationPrincipal UserDetails userDetails) {
+    public ResponseEntity<UserProfileDto> me(@AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(authService.getCurrentUser(userDetails.getUsername()));
     }
 }

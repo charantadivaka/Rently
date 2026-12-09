@@ -1,9 +1,9 @@
 package com.rently.controller;
 
 import com.rently.dto.tracking.GpsPingRequest;
+import com.rently.dto.tracking.SosEventDto;
 import com.rently.dto.tracking.SosRequest;
 import com.rently.exception.UnauthorizedException;
-import com.rently.model.SosEvent;
 import com.rently.service.TrackingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -47,7 +47,7 @@ public class TrackingController {
 
     @PostMapping("/sos")
     @Operation(summary = "Trigger SOS emergency alert")
-    public ResponseEntity<SosEvent> triggerSos(
+    public ResponseEntity<SosEventDto> triggerSos(
             @Valid @RequestBody SosRequest req,
             @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(trackingService.triggerSos(req, userDetails.getUsername()));

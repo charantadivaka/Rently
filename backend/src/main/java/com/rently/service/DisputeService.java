@@ -83,10 +83,14 @@ public class DisputeService {
         disputeRepository.save(dispute);
     }
 
-    public List<Dispute> getAllPendingDisputes() {
-        return disputeRepository.findByStatus("PENDING");
+    @Transactional(readOnly = true)
+    public List<DisputeResponse> getAllPendingDisputes() {
+        return disputeRepository.findByStatus("PENDING").stream()
+                .map(this::toResponse)
+                .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<DisputeResponse> getMyDisputes(String userEmail) {
         User user = userRepository.findByEmail(userEmail).orElseThrow(() -> new BusinessException("User not found"));
         return disputeRepository.findByRaisedById(user.getId()).stream()
@@ -94,6 +98,7 @@ public class DisputeService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public DisputeResponse getDisputeById(Long disputeId, String userEmail) {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new BusinessException("User not found"));
@@ -126,7 +131,9 @@ public class DisputeService {
                 .reason(dispute.getReason())
                 .description(dispute.getDescription())
                 .adminResolution(dispute.getAdminResolution())
-                .createdAt(dispute.getCreatedAt().atZone(ZoneId.systemDefault()).toLocalDateTime())
+                .createdAt(dispute.getCreatedAt() != null
+                        ? dispute.getCreatedAt().atZone(ZoneId.systemDefault()).toLocalDateTime()
+                        : null)
                 .resolvedAt(dispute.getResolvedAt())
                 .resolvedBy(resolvedBy != null ? DisputeResponse.UserSummary.builder()
                         .id(resolvedBy.getId())

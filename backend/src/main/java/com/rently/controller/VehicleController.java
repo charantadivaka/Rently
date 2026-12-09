@@ -1,7 +1,6 @@
 package com.rently.controller;
 
-import com.rently.model.Vehicle;
-import com.rently.model.VehicleAvailability;
+import com.rently.dto.vehicle.AvailabilityDto;
 import com.rently.dto.vehicle.VehicleResponse;
 import com.rently.service.VehicleService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -20,7 +19,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.*;
 
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -40,7 +38,7 @@ public class VehicleController {
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
             @PageableDefault(size = 12, sort = "avgRating") Pageable pageable) {
-        return ResponseEntity.ok(vehicleService.search(type, minPrice, maxPrice, pageable).map(VehicleResponse::fromEntity));
+        return ResponseEntity.ok(vehicleService.search(type, minPrice, maxPrice, pageable));
     }
 
     @GetMapping("/nearby")
@@ -49,13 +47,13 @@ public class VehicleController {
             @RequestParam double lat,
             @RequestParam double lng,
             @RequestParam(defaultValue = "10") double radius) {
-        return ResponseEntity.ok(vehicleService.nearby(lat, lng, radius).stream().map(VehicleResponse::fromEntity).toList());
+        return ResponseEntity.ok(vehicleService.nearby(lat, lng, radius));
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Get vehicle details by ID")
     public ResponseEntity<VehicleResponse> getById(@PathVariable Long id) {
-        return ResponseEntity.ok(VehicleResponse.fromEntity(vehicleService.getById(id)));
+        return ResponseEntity.ok(vehicleService.getById(id));
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -79,34 +77,34 @@ public class VehicleController {
             @RequestParam(required = false) String description,
             @RequestParam(defaultValue = "0") int primaryIndex,
             @RequestPart("images") List<MultipartFile> images,
-            @AuthenticationPrincipal UserDetails userDetails) throws IOException {
+            @AuthenticationPrincipal UserDetails userDetails) {
 
-        Vehicle vehicle = vehicleService.createVehicle(
+        VehicleResponse vehicle = vehicleService.createVehicle(
                 vehicleType, brand, model, year, color, licensePlate,
                 fuelType, transmission, seatingCapacity, basePricePerHour,
                 securityDeposit, locationAddress, locationLat, locationLng,
                 description, primaryIndex, images, userDetails.getUsername()
         );
-        return ResponseEntity.status(HttpStatus.CREATED).body(VehicleResponse.fromEntity(vehicle));
+        return ResponseEntity.status(HttpStatus.CREATED).body(vehicle);
     }
 
     @GetMapping("/my")
     @PreAuthorize("hasAnyRole('OWNER', 'BOTH', 'ADMIN')")
     @Operation(summary = "Get all vehicles owned by current user")
     public ResponseEntity<List<VehicleResponse>> myVehicles(@AuthenticationPrincipal UserDetails userDetails) {
-        return ResponseEntity.ok(vehicleService.myVehicles(userDetails.getUsername()).stream().map(VehicleResponse::fromEntity).toList());
+        return ResponseEntity.ok(vehicleService.myVehicles(userDetails.getUsername()));
     }
 
     @GetMapping("/{id}/availability")
     @Operation(summary = "Get vehicle availability blocks")
-    public ResponseEntity<List<VehicleAvailability>> getAvailability(@PathVariable Long id) {
+    public ResponseEntity<List<AvailabilityDto>> getAvailability(@PathVariable Long id) {
         return ResponseEntity.ok(vehicleService.getAvailability(id));
     }
 
     @PostMapping("/{id}/block")
     @PreAuthorize("hasAnyRole('OWNER', 'BOTH', 'ADMIN')")
     @Operation(summary = "Block vehicle availability for a specific period")
-    public ResponseEntity<VehicleAvailability> blockAvailability(
+    public ResponseEntity<AvailabilityDto> blockAvailability(
             @PathVariable Long id,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,

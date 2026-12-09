@@ -1,9 +1,9 @@
 package com.rently.controller;
 
+import com.rently.dto.chat.ChatRoomDto;
 import com.rently.dto.chat.MessageDto;
 import com.rently.dto.chat.SendMessageRequest;
 import com.rently.exception.UnauthorizedException;
-import com.rently.model.ChatRoom;
 import com.rently.service.ChatService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -34,7 +34,7 @@ public class ChatController {
 
     @GetMapping("/rooms")
     @Operation(summary = "Get all chat rooms for authenticated user")
-    public ResponseEntity<List<ChatRoom>> getRooms(@AuthenticationPrincipal UserDetails userDetails) {
+    public ResponseEntity<List<ChatRoomDto>> getRooms(@AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(chatService.getUserRooms(userDetails.getUsername()));
     }
 

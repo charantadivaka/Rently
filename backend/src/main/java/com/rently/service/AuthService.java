@@ -104,8 +104,9 @@ public class AuthService {
                 .build();
     }
 
-    public User getCurrentUser(String email) {
-        return userRepository.findByEmail(email)
+    public UserProfileDto getCurrentUser(String email) {
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new BusinessException("User not found"));
+        return UserProfileDto.fromEntity(user);
     }
 }

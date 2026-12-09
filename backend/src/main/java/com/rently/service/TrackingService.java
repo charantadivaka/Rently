@@ -1,6 +1,7 @@
 package com.rently.service;
 
 import com.rently.dto.tracking.GpsPingRequest;
+import com.rently.dto.tracking.SosEventDto;
 import com.rently.dto.tracking.SosRequest;
 import com.rently.exception.BusinessException;
 import com.rently.exception.ForbiddenException;
@@ -94,7 +95,7 @@ public class TrackingService {
     }
 
     @Transactional
-    public SosEvent triggerSos(SosRequest req, String userEmail) {
+    public SosEventDto triggerSos(SosRequest req, String userEmail) {
         User triggeredBy = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new BusinessException("User not found"));
 
@@ -148,7 +149,7 @@ public class TrackingService {
         }
 
         log.warn("🆘 SOS triggered by {} for booking {}", triggeredBy.getName(), req.getBookingId());
-        return saved;
+        return SosEventDto.fromEntity(saved);
     }
 
     @Transactional

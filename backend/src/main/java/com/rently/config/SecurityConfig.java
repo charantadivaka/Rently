@@ -54,6 +54,7 @@ public class SecurityConfig {
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET, "/v1/vehicles/my").authenticated()
+                .requestMatchers(HttpMethod.GET, "/uploads/vehicles/**").permitAll()
                 .requestMatchers(PUBLIC_URLS).permitAll()
                 .requestMatchers(HttpMethod.GET, "/v1/vehicles/**").permitAll()
                 .requestMatchers("/v1/admin/**").hasRole("ADMIN")
