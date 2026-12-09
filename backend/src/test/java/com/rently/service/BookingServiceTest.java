@@ -4,11 +4,13 @@ import com.rently.dto.booking.BookingRequest;
 import com.rently.dto.booking.BookingResponse;
 import com.rently.exception.BusinessException;
 import com.rently.model.Booking;
+import com.rently.model.Inspection;
 import com.rently.model.User;
 import com.rently.model.Vehicle;
 import com.rently.model.enums.BookingStatus;
 import com.rently.model.enums.VehicleType;
 import com.rently.repository.BookingRepository;
+import com.rently.repository.InspectionRepository;
 import com.rently.repository.UserRepository;
 import com.rently.repository.VehicleAvailabilityRepository;
 import com.rently.repository.VehicleRepository;
@@ -43,6 +45,9 @@ class BookingServiceTest {
 
     @Mock
     private VehicleAvailabilityRepository vehicleAvailabilityRepository;
+
+    @Mock
+    private InspectionRepository inspectionRepository;
 
     @Mock
     private UserRepository userRepository;
@@ -177,5 +182,75 @@ class BookingServiceTest {
                 bookingService.createBooking(req, "renter@test.com"));
 
         assertTrue(exception.getMessage().contains("Start time must be before end time"));
+    }
+
+    @Test
+    void testConfirmBookingSucceedsAndNotifiesRenter() {
+        Booking pending = Booking.builder()
+                .id(5L)
+                .bookingCode("RNT-CONF")
+                .vehicle(vehicle)
+                .owner(owner)
+                .renter(renter)
+                .status(BookingStatus.PENDING)
+                .startTime(LocalDateTime.now().plusDays(1))
+                .endTime(LocalDateTime.now().plusDays(1).plusHours(2))
+                .totalHours(new BigDecimal("2.00"))
+                .baseAmount(new BigDecimal("200.00"))
+                .platformFee(new BigDecimal("30.00"))
+                .securityDeposit(new BigDecimal("500.00"))
+                .totalAmount(new BigDecimal("730.00"))
+                .build();
+
+        when(bookingRepository.findById(5L)).thenReturn(Optional.of(pending));
+        when(userRepository.findByEmail("owner@test.com")).thenReturn(Optional.of(owner));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        BookingResponse resp = bookingService.confirmBooking(5L, "owner@test.com");
+
+        assertEquals("CONFIRMED", resp.getStatus());
+        verify(notificationService, times(1)).notifyBookingConfirmed(pending);
+    }
+
+    @Test
+    void testStartRideRequiresPreInspection() {
+        Booking confirmed = Booking.builder()
+                .id(6L)
+                .bookingCode("RNT-START")
+                .vehicle(vehicle)
+                .owner(owner)
+                .renter(renter)
+                .status(BookingStatus.CONFIRMED)
+                .startTime(LocalDateTime.now().minusMinutes(5))
+                .endTime(LocalDateTime.now().plusHours(2))
+                .build();
+
+        when(bookingRepository.findById(6L)).thenReturn(Optional.of(confirmed));
+        when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
+        when(inspectionRepository.findByBookingIdAndInspectionType(6L, "PRE")).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> bookingService.startRide(6L, "renter@test.com"));
+        assertTrue(ex.getMessage().contains("Pre-ride inspection"));
+    }
+
+    @Test
+    void testCompleteRideRequiresPostInspection() {
+        Booking active = Booking.builder()
+                .id(7L)
+                .bookingCode("RNT-END")
+                .vehicle(vehicle)
+                .owner(owner)
+                .renter(renter)
+                .status(BookingStatus.ACTIVE)
+                .build();
+
+        when(bookingRepository.findById(7L)).thenReturn(Optional.of(active));
+        when(userRepository.findByEmail("owner@test.com")).thenReturn(Optional.of(owner));
+        when(inspectionRepository.findByBookingIdAndInspectionType(7L, "POST")).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> bookingService.completeRide(7L, "owner@test.com"));
+        assertTrue(ex.getMessage().contains("Post-ride inspection"));
     }
 }

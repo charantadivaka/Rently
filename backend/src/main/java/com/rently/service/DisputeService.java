@@ -3,8 +3,10 @@ package com.rently.service;
 import com.rently.dto.dispute.DisputeRequest;
 import com.rently.dto.dispute.DisputeResponse;
 import com.rently.exception.BusinessException;
+import com.rently.exception.ForbiddenException;
 import com.rently.model.Booking;
 import com.rently.model.Dispute;
+import com.rently.model.enums.BookingStatus;
 import com.rently.model.enums.UserRole;
 import com.rently.model.User;
 import com.rently.repository.BookingRepository;
@@ -38,7 +40,7 @@ public class DisputeService {
         boolean isOwner = booking.getOwner().getId().equals(user.getId());
         boolean isRenter = booking.getRenter().getId().equals(user.getId());
         if (!isOwner && !isRenter) {
-            throw new BusinessException("Only the owner or renter can raise a dispute for this booking");
+            throw new ForbiddenException("Only the owner or renter can raise a dispute for this booking");
         }
 
         User againstUser = isRenter ? booking.getOwner() : booking.getRenter();
@@ -75,12 +77,22 @@ public class DisputeService {
         Dispute dispute = disputeRepository.findById(disputeId)
                 .orElseThrow(() -> new BusinessException("Dispute not found"));
 
+        if ("RESOLVED".equals(dispute.getStatus())) {
+            throw new BusinessException("Dispute is already resolved");
+        }
+
         dispute.setStatus("RESOLVED");
         dispute.setAdminResolution(resolution);
         dispute.setResolvedBy(admin);
         dispute.setResolvedAt(LocalDateTime.now());
 
         disputeRepository.save(dispute);
+
+        Booking booking = dispute.getBooking();
+        if (booking != null && booking.getStatus() == BookingStatus.DISPUTED) {
+            booking.setStatus(BookingStatus.COMPLETED);
+            bookingRepository.save(booking);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -112,7 +124,7 @@ public class DisputeService {
         boolean isRenter = booking.getRenter().getId().equals(user.getId());
 
         if (!isAdmin && !isOwner && !isRenter) {
-            throw new BusinessException("Not authorized to view this dispute");
+            throw new ForbiddenException("Not authorized to view this dispute");
         }
 
         return toResponse(dispute);

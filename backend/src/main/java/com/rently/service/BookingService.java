@@ -3,6 +3,7 @@ package com.rently.service;
 import com.rently.dto.booking.BookingRequest;
 import com.rently.dto.booking.BookingResponse;
 import com.rently.exception.BusinessException;
+import com.rently.exception.ForbiddenException;
 import com.rently.exception.ResourceNotFoundException;
 import com.rently.model.Booking;
 import com.rently.model.User;
@@ -10,6 +11,7 @@ import com.rently.model.Vehicle;
 import com.rently.model.VehicleMedia;
 import com.rently.model.enums.BookingStatus;
 import com.rently.repository.BookingRepository;
+import com.rently.repository.InspectionRepository;
 import com.rently.repository.UserRepository;
 import com.rently.repository.VehicleAvailabilityRepository;
 import com.rently.repository.VehicleRepository;
@@ -36,6 +38,7 @@ public class BookingService {
     private final BookingRepository bookingRepository;
     private final VehicleRepository vehicleRepository;
     private final VehicleAvailabilityRepository vehicleAvailabilityRepository;
+    private final InspectionRepository inspectionRepository;
     private final UserRepository userRepository;
     private final ChatService chatService;
     private final NotificationService notificationService;
@@ -127,7 +130,10 @@ public class BookingService {
         if (booking.getStatus() != BookingStatus.PENDING) {
             throw new BusinessException("Booking is not in PENDING state");
         }
-        throw new BusinessException("Bookings are automatically confirmed upon successful payment. Manual confirmation is not allowed.");
+        booking.setStatus(BookingStatus.CONFIRMED);
+        Booking updated = bookingRepository.save(booking);
+        notificationService.notifyBookingConfirmed(updated);
+        return toResponse(updated);
     }
 
     @Transactional
@@ -138,6 +144,9 @@ public class BookingService {
         }
         if (LocalDateTime.now().isBefore(booking.getStartTime())) {
             throw new BusinessException("Cannot start ride before the scheduled start time");
+        }
+        if (inspectionRepository.findByBookingIdAndInspectionType(bookingId, "PRE").isEmpty()) {
+            throw new BusinessException("Pre-ride inspection must be submitted before starting the ride");
         }
         booking.setStatus(BookingStatus.ACTIVE);
         Booking updated = bookingRepository.save(booking);
@@ -150,6 +159,9 @@ public class BookingService {
         Booking booking = getAndValidateOwnerAccess(bookingId, ownerEmail);
         if (booking.getStatus() != BookingStatus.ACTIVE) {
             throw new BusinessException("Booking must be ACTIVE to complete");
+        }
+        if (inspectionRepository.findByBookingIdAndInspectionType(bookingId, "POST").isEmpty()) {
+            throw new BusinessException("Post-ride inspection must be submitted before completing the ride");
         }
         booking.setStatus(BookingStatus.COMPLETED);
         Booking updated = bookingRepository.save(booking);
@@ -175,7 +187,7 @@ public class BookingService {
         boolean isOwner = booking.getOwner().getId().equals(user.getId());
 
         if (!isRenter && !isOwner) {
-            throw new BusinessException("Not authorized to cancel this booking");
+            throw new ForbiddenException("Not authorized to cancel this booking");
         }
 
         if (booking.getStatus() == BookingStatus.ACTIVE || booking.getStatus() == BookingStatus.COMPLETED) {
@@ -224,7 +236,7 @@ public class BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
         User owner = userRepository.findByEmail(ownerEmail).orElseThrow(() -> new BusinessException("User not found"));
         if (!booking.getOwner().getId().equals(owner.getId())) {
-            throw new BusinessException("Not authorized for this booking");
+            throw new ForbiddenException("Not authorized for this booking");
         }
         return booking;
     }
@@ -234,7 +246,7 @@ public class BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
         User renter = userRepository.findByEmail(renterEmail).orElseThrow(() -> new BusinessException("User not found"));
         if (!booking.getRenter().getId().equals(renter.getId())) {
-            throw new BusinessException("Not authorized for this booking");
+            throw new ForbiddenException("Not authorized for this booking");
         }
         return booking;
     }
@@ -245,7 +257,7 @@ public class BookingService {
         boolean isRenter = booking.getRenter().getId().equals(userId);
         boolean isOwner = booking.getOwner().getId().equals(userId);
         if (!isRenter && !isOwner) {
-            throw new BusinessException("Not authorized for this booking");
+            throw new ForbiddenException("Not authorized for this booking");
         }
         return booking;
     }

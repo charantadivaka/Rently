@@ -1,5 +1,6 @@
 package com.rently.controller;
 
+import com.rently.dto.inspection.InspectionResponse;
 import com.rently.service.InspectionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -43,6 +44,14 @@ public class InspectionController {
             @AuthenticationPrincipal UserDetails userDetails) {
         inspectionService.signInspection(id, userDetails.getUsername());
         return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/booking/{bookingId}")
+    @Operation(summary = "Get all inspections for a booking")
+    public ResponseEntity<List<InspectionResponse>> getBookingInspections(
+            @PathVariable Long bookingId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(inspectionService.getBookingInspections(bookingId, userDetails.getUsername()));
     }
 
     @GetMapping("/files/{bookingId}/{filename:.+}")

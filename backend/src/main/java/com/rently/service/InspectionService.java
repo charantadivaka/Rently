@@ -1,15 +1,18 @@
 package com.rently.service;
 
+import com.rently.dto.inspection.InspectionResponse;
 import com.rently.exception.BusinessException;
 import com.rently.exception.ForbiddenException;
 import com.rently.exception.ResourceNotFoundException;
 import com.rently.model.Booking;
+import com.rently.model.Dispute;
 import com.rently.model.Inspection;
 import com.rently.model.InspectionMedia;
 import com.rently.model.User;
 import com.rently.model.enums.BookingStatus;
 import com.rently.model.enums.UserRole;
 import com.rently.repository.BookingRepository;
+import com.rently.repository.DisputeRepository;
 import com.rently.repository.InspectionRepository;
 import com.rently.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +33,7 @@ public class InspectionService {
 
     private final InspectionRepository inspectionRepository;
     private final BookingRepository bookingRepository;
+    private final DisputeRepository disputeRepository;
     private final UserRepository userRepository;
     private final FileStorageService fileStorageService;
 
@@ -93,10 +97,24 @@ public class InspectionService {
 
         Inspection saved = inspectionRepository.save(inspection);
 
-        // If POST inspection found damage, raise dispute flag on booking
+        // If POST inspection found damage, raise dispute flag on booking & create pending dispute
         if ("POST".equals(inspectionType) && damageFound) {
             booking.setStatus(BookingStatus.DISPUTED);
             bookingRepository.save(booking);
+            if (disputeRepository.findByBookingId(bookingId).isEmpty()) {
+                User againstUser = isRenter ? booking.getOwner() : booking.getRenter();
+                disputeRepository.save(Dispute.builder()
+                        .booking(booking)
+                        .raisedBy(user)
+                        .againstUser(againstUser)
+                        .type("DAMAGE")
+                        .reason("VEHICLE_DAMAGE")
+                        .description(notes != null && !notes.isBlank()
+                                ? notes
+                                : "Damage flagged during post-ride inspection")
+                        .status("PENDING")
+                        .build());
+            }
             log.warn("Damage found in post inspection for booking {}. Status set to DISPUTED.", bookingId);
         }
 
@@ -130,22 +148,27 @@ public class InspectionService {
         } else if (booking.getRenter().getId().equals(user.getId())) {
             inspection.setRenterSigned(true);
         } else {
-            throw new BusinessException("Not a participant in this booking");
+            throw new ForbiddenException("Not a participant in this booking");
         }
 
         inspectionRepository.save(inspection);
         log.info("Inspection {} signed by {}", inspectionId, user.getName());
     }
 
-    public List<Inspection> getBookingInspections(Long bookingId, String userEmail) {
+    @Transactional(readOnly = true)
+    public List<InspectionResponse> getBookingInspections(Long bookingId, String userEmail) {
         User user = userRepository.findByEmail(userEmail).orElseThrow(() -> new BusinessException("User not found"));
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
 
         boolean isParticipant = booking.getOwner().getId().equals(user.getId())
                 || booking.getRenter().getId().equals(user.getId());
-        if (!isParticipant) throw new BusinessException("Access denied");
+        if (!isParticipant && user.getRole() != UserRole.ADMIN) {
+            throw new ForbiddenException("Access denied");
+        }
 
-        return inspectionRepository.findByBookingId(bookingId);
+        return inspectionRepository.findByBookingId(bookingId).stream()
+                .map(InspectionResponse::fromEntity)
+                .toList();
     }
 }
