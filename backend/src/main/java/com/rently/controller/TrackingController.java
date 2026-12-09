@@ -2,6 +2,7 @@ package com.rently.controller;
 
 import com.rently.dto.tracking.GpsPingRequest;
 import com.rently.dto.tracking.SosRequest;
+import com.rently.exception.UnauthorizedException;
 import com.rently.model.SosEvent;
 import com.rently.service.TrackingService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -64,7 +65,10 @@ public class TrackingController {
 
     // WebSocket: Client sends GPS pings to /app/tracking.ping
     @MessageMapping("/tracking.ping")
-    public void handleWebSocketPing(@Payload GpsPingRequest req, Principal principal) {
+    public void handleWebSocketPing(@Valid @Payload GpsPingRequest req, Principal principal) {
+        if (principal == null) {
+            throw new UnauthorizedException("Unauthenticated WebSocket GPS ping");
+        }
         trackingService.recordPing(req, principal.getName());
     }
 }

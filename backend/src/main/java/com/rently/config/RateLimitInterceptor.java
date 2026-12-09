@@ -2,16 +2,15 @@ package com.rently.config;
 
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.time.Duration;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public class RateLimitInterceptor implements HandlerInterceptor {
@@ -24,35 +23,43 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             }
         });
 
-    private Bucket resolveBucket(String ip) {
-        return cache.computeIfAbsent(ip, this::newBucket);
+    private Bucket resolveBucket(String key, int capacity) {
+        return cache.computeIfAbsent(key, k -> newBucket(capacity));
     }
 
-    private Bucket newBucket(String ip) {
-        Bandwidth limit = Bandwidth.builder().capacity(5).refillGreedy(5, Duration.ofMinutes(1)).build();
+    private Bucket newBucket(int capacity) {
+        Bandwidth limit = Bandwidth.builder().capacity(capacity).refillGreedy(capacity, Duration.ofMinutes(1)).build();
         return Bucket.builder().addLimit(limit).build();
     }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        if (!request.getRequestURI().contains("/v1/auth/login")) {
+        String uri = request.getRequestURI();
+        int capacity;
+        String endpointKey;
+        if (uri.endsWith("/v1/auth/login")) {
+            endpointKey = "login";
+            capacity = 5;
+        } else if (uri.endsWith("/v1/auth/register")) {
+            endpointKey = "register";
+            capacity = 10;
+        } else if (uri.endsWith("/v1/auth/refresh")) {
+            endpointKey = "refresh";
+            capacity = 20;
+        } else {
             return true;
         }
 
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip == null || ip.isEmpty()) {
-            ip = request.getRemoteAddr();
-        } else {
-            ip = ip.split(",")[0].trim();
-        }
-
-        Bucket bucket = resolveBucket(ip);
+        // Do not trust raw X-Forwarded-For directly to prevent client IP spoofing
+        String ip = request.getRemoteAddr();
+        Bucket bucket = resolveBucket(endpointKey + ":" + ip, capacity);
         if (bucket.tryConsume(1)) {
             return true;
         }
 
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-        response.getWriter().write("Too many login attempts. Please try again later.");
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.getWriter().write("{\"status\":429,\"message\":\"Too many requests. Please try again later.\"}");
         return false;
     }
 }

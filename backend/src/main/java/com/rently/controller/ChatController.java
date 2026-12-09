@@ -2,6 +2,7 @@ package com.rently.controller;
 
 import com.rently.dto.chat.MessageDto;
 import com.rently.dto.chat.SendMessageRequest;
+import com.rently.exception.UnauthorizedException;
 import com.rently.model.ChatRoom;
 import com.rently.service.ChatService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -61,12 +62,18 @@ public class ChatController {
     // Messages broadcast to: /topic/chat/{roomId}
 
     @MessageMapping("/chat.send")
-    public void handleWebSocketMessage(@Payload SendMessageRequest req, Principal principal) {
+    public void handleWebSocketMessage(@Valid @Payload SendMessageRequest req, Principal principal) {
+        if (principal == null) {
+            throw new UnauthorizedException("Unauthenticated WebSocket message");
+        }
         chatService.sendMessage(req, principal.getName());
     }
 
     @MessageMapping("/chat.presence")
     public void handlePresence(@Payload String roomIdStr, Principal principal) {
+        if (principal == null) {
+            return;
+        }
         try {
             Long roomId = Long.parseLong(roomIdStr);
             chatService.updatePresence(roomId, principal.getName());

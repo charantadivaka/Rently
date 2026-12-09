@@ -36,4 +36,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     @Query("SELECT b FROM Booking b WHERE b.status = :status AND b.renter.id = :userId")
     Optional<Booking> findActiveBookingByRenter(@Param("status") BookingStatus status, @Param("userId") Long userId);
+
+    @Query("SELECT COUNT(b) > 0 FROM Booking b WHERE b.id = :bookingId AND (b.owner.email = :email OR b.renter.email = :email)")
+    boolean isParticipant(@Param("bookingId") Long bookingId, @Param("email") String email);
 }
