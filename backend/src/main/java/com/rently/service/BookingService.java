@@ -11,6 +11,7 @@ import com.rently.model.VehicleMedia;
 import com.rently.model.enums.BookingStatus;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.UserRepository;
+import com.rently.repository.VehicleAvailabilityRepository;
 import com.rently.repository.VehicleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +35,7 @@ public class BookingService {
 
     private final BookingRepository bookingRepository;
     private final VehicleRepository vehicleRepository;
+    private final VehicleAvailabilityRepository vehicleAvailabilityRepository;
     private final UserRepository userRepository;
     private final ChatService chatService;
     private final NotificationService notificationService;
@@ -44,7 +46,7 @@ public class BookingService {
         User renter = userRepository.findByEmail(renterEmail)
                 .orElseThrow(() -> new BusinessException("User not found"));
 
-        Vehicle vehicle = vehicleRepository.findById(req.getVehicleId())
+        Vehicle vehicle = vehicleRepository.findByIdForUpdate(req.getVehicleId())
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle", req.getVehicleId()));
 
         if (!vehicle.isAvailable()) {
@@ -55,8 +57,13 @@ public class BookingService {
             throw new BusinessException("Cannot book your own vehicle");
         }
 
-        if (req.getStartTime().isAfter(req.getEndTime())) {
+        if (!req.getStartTime().isBefore(req.getEndTime())) {
             throw new BusinessException("Start time must be before end time");
+        }
+
+        if (vehicleAvailabilityRepository.existsBlockedWindow(
+                vehicle.getId(), req.getStartTime(), req.getEndTime())) {
+            throw new BusinessException("Vehicle is blocked by the owner for the selected time slot");
         }
 
         if (bookingRepository.existsConflictingBooking(

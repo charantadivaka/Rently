@@ -9,7 +9,9 @@ import com.rently.model.Vehicle;
 import com.rently.model.VehicleMedia;
 import com.rently.model.User;
 import com.rently.model.VehicleAvailability;
+import com.rently.model.enums.BookingStatus;
 import com.rently.model.enums.VehicleType;
+import com.rently.repository.BookingRepository;
 import com.rently.repository.UserRepository;
 import com.rently.repository.VehicleRepository;
 import com.rently.repository.VehicleAvailabilityRepository;
@@ -35,6 +37,7 @@ public class VehicleService {
     private final VehicleRepository vehicleRepository;
     private final UserRepository userRepository;
     private final VehicleAvailabilityRepository availabilityRepository;
+    private final BookingRepository bookingRepository;
     private final FileStorageService fileStorageService;
 
     @Value("${app.upload.base-url:/api/uploads}")
@@ -142,7 +145,11 @@ public class VehicleService {
 
     @Transactional
     public AvailabilityDto blockAvailability(Long vehicleId, LocalDateTime from, LocalDateTime to, String reason, String ownerEmail) {
-        Vehicle vehicle = vehicleRepository.findById(vehicleId)
+        if (from == null || to == null || !from.isBefore(to)) {
+            throw new BusinessException("Block start time must be before end time");
+        }
+
+        Vehicle vehicle = vehicleRepository.findByIdForUpdate(vehicleId)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle", vehicleId));
 
         User owner = userRepository.findByEmail(ownerEmail)
@@ -150,6 +157,11 @@ public class VehicleService {
 
         if (!vehicle.getOwner().getId().equals(owner.getId())) {
             throw new ForbiddenException("Only the owner can block availability");
+        }
+
+        if (bookingRepository.existsConflictingBooking(
+                vehicleId, from, to, List.of(BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.ACTIVE))) {
+            throw new BusinessException("Cannot block availability during an existing booking");
         }
 
         VehicleAvailability availability = VehicleAvailability.builder()

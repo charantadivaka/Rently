@@ -10,6 +10,7 @@ import com.rently.model.enums.BookingStatus;
 import com.rently.model.enums.VehicleType;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.UserRepository;
+import com.rently.repository.VehicleAvailabilityRepository;
 import com.rently.repository.VehicleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,9 @@ class BookingServiceTest {
 
     @Mock
     private VehicleRepository vehicleRepository;
+
+    @Mock
+    private VehicleAvailabilityRepository vehicleAvailabilityRepository;
 
     @Mock
     private UserRepository userRepository;
@@ -85,7 +89,9 @@ class BookingServiceTest {
         req.setDropoffLocation("Loc B");
 
         when(userRepository.findByEmail(anyString())).thenReturn(Optional.of(renter));
-        when(vehicleRepository.findById(anyLong())).thenReturn(Optional.of(vehicle));
+        when(vehicleRepository.findByIdForUpdate(anyLong())).thenReturn(Optional.of(vehicle));
+        when(vehicleAvailabilityRepository.existsBlockedWindow(eq(1L), any(LocalDateTime.class), any(LocalDateTime.class)))
+                .thenReturn(false);
         when(bookingRepository.existsConflictingBooking(eq(1L), any(LocalDateTime.class), any(LocalDateTime.class), anyList()))
                 .thenReturn(false);
 
@@ -124,8 +130,10 @@ class BookingServiceTest {
         req.setEndTime(req.getStartTime().plusHours(2));
         
         when(userRepository.findByEmail(anyString())).thenReturn(Optional.of(renter));
-        when(vehicleRepository.findById(anyLong())).thenReturn(Optional.of(vehicle));
-        
+        when(vehicleRepository.findByIdForUpdate(anyLong())).thenReturn(Optional.of(vehicle));
+        when(vehicleAvailabilityRepository.existsBlockedWindow(eq(1L), any(LocalDateTime.class), any(LocalDateTime.class)))
+                .thenReturn(false);
+
         when(bookingRepository.existsConflictingBooking(eq(1L), any(LocalDateTime.class), any(LocalDateTime.class), anyList()))
                 .thenReturn(true);
 
@@ -133,5 +141,41 @@ class BookingServiceTest {
             bookingService.createBooking(req, "renter@test.com"));
             
         assertTrue(exception.getMessage().contains("Vehicle is already booked"));
+    }
+
+    @Test
+    void testCreateBookingBlockedByOwner() {
+        BookingRequest req = new BookingRequest();
+        req.setVehicleId(1L);
+        req.setStartTime(LocalDateTime.now().plusDays(1));
+        req.setEndTime(req.getStartTime().plusHours(2));
+
+        when(userRepository.findByEmail(anyString())).thenReturn(Optional.of(renter));
+        when(vehicleRepository.findByIdForUpdate(anyLong())).thenReturn(Optional.of(vehicle));
+        when(vehicleAvailabilityRepository.existsBlockedWindow(eq(1L), any(LocalDateTime.class), any(LocalDateTime.class)))
+                .thenReturn(true);
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                bookingService.createBooking(req, "renter@test.com"));
+
+        assertTrue(exception.getMessage().contains("blocked by the owner"));
+        verify(bookingRepository, never()).save(any(Booking.class));
+    }
+
+    @Test
+    void testCreateBookingRejectsEqualStartAndEndTime() {
+        BookingRequest req = new BookingRequest();
+        req.setVehicleId(1L);
+        LocalDateTime time = LocalDateTime.now().plusDays(1);
+        req.setStartTime(time);
+        req.setEndTime(time);
+
+        when(userRepository.findByEmail(anyString())).thenReturn(Optional.of(renter));
+        when(vehicleRepository.findByIdForUpdate(anyLong())).thenReturn(Optional.of(vehicle));
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                bookingService.createBooking(req, "renter@test.com"));
+
+        assertTrue(exception.getMessage().contains("Start time must be before end time"));
     }
 }
