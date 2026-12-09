@@ -127,10 +127,12 @@ import { Vehicle } from '../../../core/models/models';
               </div>
 
               <!-- Price Preview -->
+              <div class="booking-error" *ngIf="timeRangeError">{{ timeRangeError }}</div>
+
               <div class="price-preview" *ngIf="estimatedHours > 0">
                 <div class="price-row">
                   <span>{{ estimatedHours | number:'1.1-1' }} hrs × ₹{{ vehicle.basePricePerHour }}</span>
-                  <span>₹{{ baseAmount | number:'1.0-0' }}</span>
+                  <span>₹{{ baseSubtotal | number:'1.0-0' }}</span>
                 </div>
                 <div class="price-row" *ngIf="surgeApplied">
                   <span>⚡ Weekend surge (15%)</span>
@@ -154,7 +156,7 @@ import { Vehicle } from '../../../core/models/models';
 
               <button type="submit" class="btn btn-primary"
                       style="width:100%; margin-top:16px;"
-                      [disabled]="bookForm.invalid || !vehicle.available || booking">
+                      [disabled]="bookForm.invalid || !vehicle.available || booking || !hasValidTimeRange || !!timeRangeError">
                 <span *ngIf="booking" class="spinner-sm"></span>
                 {{ booking ? 'Booking...' : (vehicle.available ? 'Book Now 🚀' : 'Not Available') }}
               </button>
@@ -329,29 +331,48 @@ export class VehicleDetailComponent implements OnInit {
     return d.toISOString().slice(0, 16);
   }
 
+  get hasValidTimeRange(): boolean {
+    if (!this.startTime || !this.endTime) return false;
+    return new Date(this.endTime).getTime() > new Date(this.startTime).getTime();
+  }
+
+  get timeRangeError(): string {
+    if (this.startTime && new Date(this.startTime).getTime() <= Date.now()) {
+      return 'Pickup time must be in the future.';
+    }
+    if (this.startTime && this.endTime && !this.hasValidTimeRange) {
+      return 'Return time must be after pickup time.';
+    }
+    return '';
+  }
+
   get estimatedHours(): number {
-    if (!this.startTime || !this.endTime) return 0;
+    if (!this.hasValidTimeRange) return 0;
     const diff = new Date(this.endTime).getTime() - new Date(this.startTime).getTime();
     return Math.max(0, diff / 3600000);
   }
 
   get surgeApplied(): boolean {
     if (!this.startTime) return false;
-    const day = new Date(this.startTime).getDay();
-    return day === 0 || day === 6;
+    const startDay = new Date(this.startTime).getDay();
+    const endDay = this.endTime ? new Date(this.endTime).getDay() : -1;
+    return startDay === 0 || startDay === 6 || endDay === 0 || endDay === 6;
+  }
+
+  get baseSubtotal(): number {
+    if (!this.vehicle) return 0;
+    return this.estimatedHours * this.vehicle.basePricePerHour;
   }
 
   get baseAmount(): number {
-    if (!this.vehicle) return 0;
-    let amt = this.estimatedHours * this.vehicle.basePricePerHour;
+    let amt = this.baseSubtotal;
     if (this.surgeApplied) amt *= 1.15;
     return amt;
   }
 
   get surgeAmount(): number {
     if (!this.vehicle || !this.surgeApplied) return 0;
-    const base = this.estimatedHours * this.vehicle.basePricePerHour;
-    return base * 0.15;
+    return this.baseSubtotal * 0.15;
   }
 
   get platformFee(): number {
@@ -385,20 +406,28 @@ export class VehicleDetailComponent implements OnInit {
       this.router.navigate(['/auth/login'], { queryParams: { returnUrl: this.router.url } });
       return;
     }
+    if (!this.hasValidTimeRange || this.timeRangeError) {
+      this.bookingError = this.timeRangeError || 'Please select a valid pickup and return time.';
+      return;
+    }
     this.booking = true;
     this.bookingError = '';
 
     this.api.createBooking({
       vehicleId: this.vehicle!.id,
-      startTime: new Date(this.startTime).toISOString(),
-      endTime: new Date(this.endTime).toISOString(),
+      startTime: this.toLocalDateTimeString(this.startTime),
+      endTime: this.toLocalDateTimeString(this.endTime),
       pickupLocation: this.pickupLocation || undefined
     }).subscribe({
-      next: (b) => this.router.navigate(['/bookings']),
+      next: () => this.router.navigate(['/bookings']),
       error: (err) => {
         this.booking = false;
         this.bookingError = err?.error?.message || 'Booking failed. Please try again.';
       }
     });
+  }
+
+  private toLocalDateTimeString(value: string): string {
+    return value.length === 16 ? `${value}:00` : value;
   }
 }
