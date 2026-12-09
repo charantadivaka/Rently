@@ -2,7 +2,7 @@ import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewChecked }
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { interval, Subscription } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { WebSocketService } from '../../../core/services/websocket.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -148,11 +148,12 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewChecked {
   messages: Message[] = [];
   newMessage = '';
   currentUserId!: number;
-  partnerName = '...';
+  partnerName = 'Chat Partner';
   partnerInitial = '?';
   isOnline = false;
 
-  private sub!: Subscription;
+  private subs = new Subscription();
+  private shouldScrollToBottom = false;
 
   constructor(
     private route: ActivatedRoute,
@@ -163,36 +164,83 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   ngOnInit(): void {
     this.roomId = Number(this.route.snapshot.params['roomId']);
-    this.currentUserId = this.auth.currentUser!.id;
+    this.currentUserId = this.auth.currentUser?.id ?? 0;
+
+    if (this.auth.token) {
+      this.ws.connect(this.auth.token);
+    }
+
+    // Load room metadata to display chat partner name
+    this.subs.add(
+      this.api.getChatRooms().subscribe(rooms => {
+        const room = rooms.find(r => r.id === this.roomId);
+        if (room) {
+          const partner = room.owner.id === this.currentUserId ? room.renter : room.owner;
+          this.partnerName = partner?.name || 'Chat Partner';
+          this.partnerInitial = this.partnerName.charAt(0).toUpperCase() || '?';
+        }
+      })
+    );
 
     // Load history
-    this.api.getMessages(this.roomId).subscribe(page => {
-      this.messages = page.content;
-    });
+    this.subs.add(
+      this.api.getMessages(this.roomId).subscribe(page => {
+        this.messages = page.content;
+        this.shouldScrollToBottom = true;
+      })
+    );
 
     // Subscribe to real-time messages
-    this.sub = this.ws.subscribeToRoom(this.roomId).subscribe(msg => {
-      this.messages.push(msg);
-    });
+    this.subs.add(
+      this.ws.subscribeToRoom(this.roomId).subscribe(msg => {
+        if (!this.messages.some(m => m.id === msg.id)) {
+          this.messages.push(msg);
+          this.shouldScrollToBottom = true;
+        }
+      })
+    );
+
+    // Track connection state & emit initial presence
+    this.subs.add(
+      this.ws.connected$.subscribe(connected => {
+        this.isOnline = connected;
+        if (connected) {
+          this.ws.sendPresence(this.roomId);
+        }
+      })
+    );
+
+    // Periodic presence heartbeat while in chat room
+    this.subs.add(
+      interval(20000).subscribe(() => {
+        if (this.isOnline) {
+          this.ws.sendPresence(this.roomId);
+        }
+      })
+    );
   }
 
   sendMessage(): void {
     if (!this.newMessage.trim()) return;
 
-    const content = this.newMessage;
+    const content = this.newMessage.trim();
     this.newMessage = '';
 
     // Send via REST — the backend broadcasts to WebSocket subscribers
     this.api.sendMessage(this.roomId, content).subscribe(msg => {
       // Optimistically add only if WS hasn't already delivered it
-      if (!this.messages.find(m => m.id === msg.id)) {
+      if (!this.messages.some(m => m.id === msg.id)) {
         this.messages.push(msg);
+        this.shouldScrollToBottom = true;
       }
     });
   }
 
   ngAfterViewChecked(): void {
-    this.scrollToBottom();
+    if (this.shouldScrollToBottom) {
+      this.scrollToBottom();
+      this.shouldScrollToBottom = false;
+    }
   }
 
   private scrollToBottom(): void {
@@ -203,6 +251,6 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   ngOnDestroy(): void {
-    this.sub?.unsubscribe();
+    this.subs.unsubscribe();
   }
 }

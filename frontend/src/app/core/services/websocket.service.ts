@@ -1,5 +1,5 @@
 import { Injectable, OnDestroy } from '@angular/core';
-import { Observable, Subject } from 'rxjs';
+import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Message } from '../models/models';
 
@@ -10,42 +10,97 @@ import { Stomp } from '@stomp/stompjs';
 export class WebSocketService implements OnDestroy {
   private stompClient: any = null;
   private messageSubjects = new Map<string, Subject<any>>();
+  private stompSubscriptions = new Map<string, any>();
   private connected = false;
+  private connecting = false;
+  private shouldReconnect = false;
+  private currentToken: string | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private connectionStatusSubject = new BehaviorSubject<boolean>(false);
+  connected$ = this.connectionStatusSubject.asObservable();
 
   connect(token: string): void {
-    const socket = new SockJS(environment.wsUrl);
-    this.stompClient = Stomp.over(socket);
-    this.stompClient.debug = null; // silence logs
+    if (!token) {
+      return;
+    }
+    if ((this.connected || this.connecting) && this.currentToken === token) {
+      return;
+    }
 
-    this.stompClient.connect(
+    this.clearReconnectTimer();
+    this.teardownClient();
+
+    this.currentToken = token;
+    this.shouldReconnect = true;
+    this.connecting = true;
+
+    const socket = new SockJS(environment.wsUrl);
+    const client = Stomp.over(socket);
+    client.debug = () => {}; // silence logs
+    this.stompClient = client;
+
+    client.connect(
       { Authorization: `Bearer ${token}` },
       () => {
+        if (this.stompClient !== client) {
+          return;
+        }
         this.connected = true;
-        console.log('[WebSocket] Connected');
-        // Re-subscribe any pending subscriptions
-        this.messageSubjects.forEach((_, topic) => this.subscribe(topic));
+        this.connecting = false;
+        this.connectionStatusSubject.next(true);
+        this.stompSubscriptions.clear();
+        // Bind STOMP subscriptions for all registered topic subjects
+        this.messageSubjects.forEach((subject, topic) => {
+          this.bindStompSubscription(topic, subject);
+        });
       },
       (error: any) => {
+        if (this.stompClient !== client) {
+          return;
+        }
         this.connected = false;
+        this.connecting = false;
+        this.connectionStatusSubject.next(false);
+        this.stompSubscriptions.clear();
         console.error('[WebSocket] Error:', error);
-        // Reconnect after 3s
-        setTimeout(() => this.connect(token), 3000);
+
+        if (this.shouldReconnect && this.currentToken) {
+          const reconnectToken = this.currentToken;
+          this.reconnectTimer = setTimeout(() => {
+            if (this.shouldReconnect && this.currentToken === reconnectToken) {
+              this.connect(reconnectToken);
+            }
+          }, 3000);
+        }
       }
     );
   }
 
   subscribe<T>(topic: string): Observable<T> {
-    if (!this.messageSubjects.has(topic)) {
-      const subject = new Subject<T>();
+    let subject = this.messageSubjects.get(topic);
+    if (!subject) {
+      subject = new Subject<T>();
       this.messageSubjects.set(topic, subject);
-
-      if (this.connected && this.stompClient) {
-        this.stompClient.subscribe(topic, (frame: any) => {
-          subject.next(JSON.parse(frame.body));
-        });
-      }
     }
-    return this.messageSubjects.get(topic)!.asObservable();
+
+    this.bindStompSubscription(topic, subject);
+    return subject.asObservable();
+  }
+
+  private bindStompSubscription(topic: string, subject: Subject<any>): void {
+    if (!this.connected || !this.stompClient || this.stompSubscriptions.has(topic)) {
+      return;
+    }
+
+    const stompSub = this.stompClient.subscribe(topic, (frame: any) => {
+      try {
+        subject.next(JSON.parse(frame.body));
+      } catch (e) {
+        console.error(`[WebSocket] Failed to parse frame on ${topic}:`, e);
+      }
+    });
+    this.stompSubscriptions.set(topic, stompSub);
   }
 
   send(destination: string, body: any): void {
@@ -63,6 +118,10 @@ export class WebSocketService implements OnDestroy {
     this.send('/chat.send', { roomId, content });
   }
 
+  sendPresence(roomId: number): void {
+    this.send('/chat.presence', roomId);
+  }
+
   // Tracking convenience
   subscribeToTracking(bookingId: number): Observable<any> {
     return this.subscribe<any>(`/topic/tracking/${bookingId}`);
@@ -77,10 +136,35 @@ export class WebSocketService implements OnDestroy {
   }
 
   disconnect(): void {
-    if (this.stompClient && this.connected) {
-      this.stompClient.disconnect();
-      this.connected = false;
+    this.shouldReconnect = false;
+    this.connecting = false;
+    this.currentToken = null;
+    this.clearReconnectTimer();
+    this.teardownClient();
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
     }
+  }
+
+  private teardownClient(): void {
+    this.stompSubscriptions.forEach(sub => {
+      try { sub?.unsubscribe(); } catch {}
+    });
+    this.stompSubscriptions.clear();
+
+    if (this.stompClient) {
+      const client = this.stompClient;
+      this.stompClient = null;
+      if (this.connected) {
+        try { client.disconnect(() => {}); } catch {}
+      }
+    }
+    this.connected = false;
+    this.connectionStatusSubject.next(false);
   }
 
   ngOnDestroy(): void {
