@@ -3,6 +3,7 @@ package com.rently.model;
 import com.rently.model.enums.VehicleType;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -83,6 +84,7 @@ public class Vehicle {
     @Builder.Default private int totalTrips = 0;
 
     @OneToMany(mappedBy = "vehicle", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @BatchSize(size = 25)
     @Builder.Default private List<VehicleMedia> mediaList = new ArrayList<>();
 
     @CreationTimestamp

@@ -1,10 +1,12 @@
 package com.rently.controller;
 
 import com.rently.dto.vehicle.AvailabilityDto;
+import com.rently.dto.vehicle.UpdateVehicleRequest;
 import com.rently.dto.vehicle.VehicleResponse;
 import com.rently.service.VehicleService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -111,5 +113,35 @@ public class VehicleController {
             @RequestParam(required = false) String reason,
             @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(vehicleService.blockAvailability(id, from, to, reason, userDetails.getUsername()));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('OWNER', 'BOTH', 'ADMIN')")
+    @Operation(summary = "Update vehicle listing details")
+    public ResponseEntity<VehicleResponse> updateVehicle(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateVehicleRequest req,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(vehicleService.updateVehicle(id, req, userDetails.getUsername()));
+    }
+
+    @PatchMapping("/{id}/availability")
+    @PreAuthorize("hasAnyRole('OWNER', 'BOTH', 'ADMIN')")
+    @Operation(summary = "Toggle vehicle availability status")
+    public ResponseEntity<VehicleResponse> toggleAvailability(
+            @PathVariable Long id,
+            @RequestParam boolean available,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(vehicleService.toggleAvailability(id, available, userDetails.getUsername()));
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('OWNER', 'BOTH', 'ADMIN')")
+    @Operation(summary = "Delete a vehicle listing")
+    public ResponseEntity<Void> deleteVehicle(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        vehicleService.deleteVehicle(id, userDetails.getUsername());
+        return ResponseEntity.noContent().build();
     }
 }

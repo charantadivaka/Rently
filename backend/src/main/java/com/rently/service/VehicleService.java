@@ -1,6 +1,7 @@
 package com.rently.service;
 
 import com.rently.dto.vehicle.AvailabilityDto;
+import com.rently.dto.vehicle.UpdateVehicleRequest;
 import com.rently.dto.vehicle.VehicleResponse;
 import com.rently.exception.BusinessException;
 import com.rently.exception.ForbiddenException;
@@ -10,6 +11,7 @@ import com.rently.model.VehicleMedia;
 import com.rently.model.User;
 import com.rently.model.VehicleAvailability;
 import com.rently.model.enums.BookingStatus;
+import com.rently.model.enums.UserRole;
 import com.rently.model.enums.VehicleType;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.UserRepository;
@@ -51,12 +53,15 @@ public class VehicleService {
 
     @Transactional(readOnly = true)
     public List<VehicleResponse> nearby(double lat, double lng, double radius) {
-        return vehicleRepository.findNearbyVehicles(lat, lng, radius).stream().map(VehicleResponse::fromEntity).toList();
+        double safeRadius = Math.max(1.0, Math.min(radius, 500.0));
+        return vehicleRepository.findNearbyVehicles(lat, lng, safeRadius).stream()
+                .map(VehicleResponse::fromEntity)
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public VehicleResponse getById(Long id) {
-        Vehicle vehicle = vehicleRepository.findById(id)
+        Vehicle vehicle = vehicleRepository.findWithDetailsById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle", id));
         return VehicleResponse.fromEntity(vehicle);
     }
@@ -173,5 +178,55 @@ public class VehicleService {
                 .build();
 
         return AvailabilityDto.fromEntity(availabilityRepository.save(availability));
+    }
+
+    @Transactional
+    public VehicleResponse updateVehicle(Long vehicleId, UpdateVehicleRequest req, String ownerEmail) {
+        Vehicle vehicle = getOwnedVehicle(vehicleId, ownerEmail);
+
+        if (req.getBasePricePerHour() != null) vehicle.setBasePricePerHour(req.getBasePricePerHour());
+        if (req.getSecurityDeposit() != null) vehicle.setSecurityDeposit(req.getSecurityDeposit());
+        if (req.getLocationAddress() != null && !req.getLocationAddress().isBlank()) {
+            vehicle.setLocationAddress(req.getLocationAddress().trim());
+        }
+        if (req.getLocationLat() != null) vehicle.setLocationLat(req.getLocationLat());
+        if (req.getLocationLng() != null) vehicle.setLocationLng(req.getLocationLng());
+        if (req.getDescription() != null) vehicle.setDescription(req.getDescription());
+        if (req.getColor() != null) vehicle.setColor(req.getColor());
+        if (req.getAvailable() != null) vehicle.setAvailable(req.getAvailable());
+
+        return VehicleResponse.fromEntity(vehicleRepository.save(vehicle));
+    }
+
+    @Transactional
+    public VehicleResponse toggleAvailability(Long vehicleId, boolean available, String ownerEmail) {
+        Vehicle vehicle = getOwnedVehicle(vehicleId, ownerEmail);
+        vehicle.setAvailable(available);
+        return VehicleResponse.fromEntity(vehicleRepository.save(vehicle));
+    }
+
+    @Transactional
+    public void deleteVehicle(Long vehicleId, String ownerEmail) {
+        Vehicle vehicle = getOwnedVehicle(vehicleId, ownerEmail);
+        boolean hasOpenBookings = !bookingRepository.findByVehicleIdAndStatusIn(
+                vehicleId,
+                List.of(BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.ACTIVE, BookingStatus.DISPUTED)
+        ).isEmpty();
+        if (hasOpenBookings) {
+            throw new BusinessException("Cannot delete a vehicle with pending, confirmed, active, or disputed bookings");
+        }
+        vehicleRepository.delete(vehicle);
+        fileStorageService.deleteDirectory("vehicles/" + vehicleId);
+    }
+
+    private Vehicle getOwnedVehicle(Long vehicleId, String requesterEmail) {
+        Vehicle vehicle = vehicleRepository.findWithDetailsById(vehicleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Vehicle", vehicleId));
+        User user = userRepository.findByEmail(requesterEmail)
+                .orElseThrow(() -> new BusinessException("User not found"));
+        if (!vehicle.getOwner().getId().equals(user.getId()) && user.getRole() != UserRole.ADMIN) {
+            throw new ForbiddenException("Not authorized to modify this vehicle");
+        }
+        return vehicle;
     }
 }
