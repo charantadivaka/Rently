@@ -97,7 +97,13 @@ public class DisputeService {
 
     @Transactional(readOnly = true)
     public List<DisputeResponse> getAllPendingDisputes() {
-        return disputeRepository.findByStatus("PENDING").stream()
+        return getDisputesByStatus("PENDING");
+    }
+
+    @Transactional(readOnly = true)
+    public List<DisputeResponse> getDisputesByStatus(String status) {
+        String resolvedStatus = (status == null || status.isBlank()) ? "PENDING" : status.trim().toUpperCase();
+        return disputeRepository.findByStatus(resolvedStatus).stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }

@@ -16,4 +16,6 @@ public interface DisputeRepository extends JpaRepository<Dispute, Long> {
 
     @EntityGraph(attributePaths = {"booking", "booking.vehicle", "booking.owner", "booking.renter", "raisedBy", "resolvedBy"})
     List<Dispute> findByStatus(String status);
+
+    long countByStatusIn(List<String> statuses);
 }

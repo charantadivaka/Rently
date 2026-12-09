@@ -11,6 +11,8 @@ import java.time.LocalDateTime;
 public class KycDocumentDto {
     private Long id;
     private Long userId;
+    private String userName;
+    private String userEmail;
     private String docType;
     private String docUrl;
     private String status;
@@ -21,6 +23,8 @@ public class KycDocumentDto {
         return KycDocumentDto.builder()
                 .id(doc.getId())
                 .userId(doc.getUser().getId())
+                .userName(doc.getUser().getName())
+                .userEmail(doc.getUser().getEmail())
                 .docType(doc.getDocType())
                 .docUrl(doc.getDocUrl())
                 .status(doc.getStatus())

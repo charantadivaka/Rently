@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -28,6 +29,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findByOwnerId(Long ownerId);
 
     List<Booking> findByVehicleIdAndStatusIn(Long vehicleId, List<BookingStatus> statuses);
+
+    long countByStatusIn(List<BookingStatus> statuses);
+
+    @Query("SELECT COALESCE(SUM(b.platformFee), 0) FROM Booking b WHERE b.status IN :statuses")
+    BigDecimal sumPlatformFeeByStatusIn(@Param("statuses") List<BookingStatus> statuses);
 
     @Query("SELECT COUNT(b) > 0 FROM Booking b WHERE b.vehicle.id = :vehicleId " +
            "AND b.status IN :statuses " +
