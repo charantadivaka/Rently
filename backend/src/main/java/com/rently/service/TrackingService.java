@@ -3,11 +3,13 @@ package com.rently.service;
 import com.rently.dto.tracking.GpsPingRequest;
 import com.rently.dto.tracking.SosRequest;
 import com.rently.exception.BusinessException;
+import com.rently.exception.ForbiddenException;
 import com.rently.exception.ResourceNotFoundException;
 import com.rently.model.Booking;
 import com.rently.model.SosEvent;
 import com.rently.model.User;
 import com.rently.model.enums.BookingStatus;
+import com.rently.model.enums.UserRole;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.SosEventRepository;
 import com.rently.repository.UserRepository;
@@ -67,7 +69,17 @@ public class TrackingService {
         log.debug("GPS ping recorded for booking {}: lat={}, lng={}", req.getBookingId(), req.getLat(), req.getLng());
     }
 
-    public Map<String, Object> getLiveLocation(Long bookingId) {
+    public Map<String, Object> getLiveLocation(Long bookingId, String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new BusinessException("User not found"));
+
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
+
+        if (!isParticipantOrAdmin(booking, user)) {
+            throw new ForbiddenException("Not authorized to view live location for this booking");
+        }
+
         String key = String.format(TRACKING_KEY, bookingId);
         Object location = redisTemplate.opsForValue().get(key);
         if (location == null) {
@@ -88,6 +100,10 @@ public class TrackingService {
 
         Booking booking = bookingRepository.findById(req.getBookingId())
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", req.getBookingId()));
+
+        if (!isParticipantOrAdmin(booking, triggeredBy)) {
+            throw new ForbiddenException("Only booking participants can trigger SOS for this booking");
+        }
 
         // Check if SOS already active for this booking
         if (sosEventRepository.findByBookingIdAndStatus(req.getBookingId(), "ACTIVE").isPresent()) {
@@ -151,5 +167,11 @@ public class TrackingService {
             messagingTemplate.convertAndSend("/topic/sos/" + sos.getBooking().getId(),
                     Map.of("bookingId", sos.getBooking().getId(), "status", "RESOLVED"));
         }
+    }
+
+    private boolean isParticipantOrAdmin(Booking booking, User user) {
+        return user.getRole() == UserRole.ADMIN
+                || booking.getRenter().getId().equals(user.getId())
+                || booking.getOwner().getId().equals(user.getId());
     }
 }

@@ -2,6 +2,7 @@ package com.rently.service;
 
 import com.rently.dto.review.ReviewRequest;
 import com.rently.exception.BusinessException;
+import com.rently.exception.ForbiddenException;
 import com.rently.model.Booking;
 import com.rently.model.Review;
 import com.rently.model.User;
@@ -38,6 +39,25 @@ public class ReviewService {
         Booking booking = bookingRepository.findById(req.getBookingId())
                 .orElseThrow(() -> new BusinessException("Booking not found"));
 
+        boolean isRenter = booking.getRenter().getId().equals(reviewer.getId());
+        boolean isOwner = booking.getOwner().getId().equals(reviewer.getId());
+        if (!isRenter && !isOwner) {
+            throw new ForbiddenException("Only booking participants can submit a review");
+        }
+
+        String reviewType = req.getReviewType();
+        if ("OWNER_TO_RENTER".equals(reviewType)) {
+            if (!isOwner) {
+                throw new ForbiddenException("Only the owner can submit an OWNER_TO_RENTER review");
+            }
+        } else if ("RENTER_TO_OWNER".equals(reviewType) || "RENTER_TO_VEHICLE".equals(reviewType)) {
+            if (!isRenter) {
+                throw new ForbiddenException("Only the renter can submit a renter review");
+            }
+        } else {
+            throw new BusinessException("Invalid review type: " + reviewType);
+        }
+
         if (booking.getStatus() != BookingStatus.COMPLETED) {
             throw new BusinessException("Can only review completed bookings");
         }
@@ -48,8 +68,8 @@ public class ReviewService {
 
         String safeComment = filterOffensiveWords(req.getComment());
 
-        User reviewee = req.getReviewType().equals("OWNER_TO_RENTER") ? booking.getRenter() : booking.getOwner();
-        Vehicle vehicle = req.getReviewType().equals("RENTER_TO_VEHICLE") ? booking.getVehicle() : null;
+        User reviewee = "OWNER_TO_RENTER".equals(reviewType) ? booking.getRenter() : booking.getOwner();
+        Vehicle vehicle = "RENTER_TO_VEHICLE".equals(reviewType) ? booking.getVehicle() : null;
 
         Review review = Review.builder()
                 .booking(booking)

@@ -38,8 +38,10 @@ public class TrackingController {
 
     @GetMapping("/{bookingId}/live")
     @Operation(summary = "Get current live location for a booking")
-    public ResponseEntity<Map<String, Object>> getLiveLocation(@PathVariable Long bookingId) {
-        return ResponseEntity.ok(trackingService.getLiveLocation(bookingId));
+    public ResponseEntity<Map<String, Object>> getLiveLocation(
+            @PathVariable Long bookingId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(trackingService.getLiveLocation(bookingId, userDetails.getUsername()));
     }
 
     @PostMapping("/sos")
