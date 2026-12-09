@@ -55,6 +55,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET, "/v1/vehicles/my").authenticated()
                 .requestMatchers(HttpMethod.GET, "/uploads/vehicles/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/v1/reviews/vehicle/**").permitAll()
                 .requestMatchers(PUBLIC_URLS).permitAll()
                 .requestMatchers(HttpMethod.GET, "/v1/vehicles/**").permitAll()
                 .requestMatchers("/v1/admin/**").hasRole("ADMIN")

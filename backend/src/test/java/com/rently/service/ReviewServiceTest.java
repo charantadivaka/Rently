@@ -18,10 +18,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class ReviewServiceTest {
@@ -35,15 +38,17 @@ class ReviewServiceTest {
     private ReviewService reviewService;
 
     private User renter;
+    private User owner;
     private User outsider;
+    private Vehicle vehicle;
     private Booking booking;
 
     @BeforeEach
     void setUp() {
         renter = User.builder().id(1L).email("renter@test.com").role(UserRole.RENTER).build();
-        User owner = User.builder().id(2L).email("owner@test.com").role(UserRole.OWNER).build();
+        owner = User.builder().id(2L).email("owner@test.com").role(UserRole.OWNER).totalReviews(0).build();
         outsider = User.builder().id(3L).email("outsider@test.com").role(UserRole.RENTER).build();
-        Vehicle vehicle = Vehicle.builder().id(5L).owner(owner).build();
+        vehicle = Vehicle.builder().id(5L).owner(owner).build();
 
         booking = Booking.builder()
                 .id(10L)
@@ -78,5 +83,26 @@ class ReviewServiceTest {
         when(bookingRepository.findById(10L)).thenReturn(Optional.of(booking));
 
         assertThrows(ForbiddenException.class, () -> reviewService.createReview(req, "renter@test.com"));
+    }
+
+    @Test
+    void vehicleReviewShouldOnlyUpdateVehicleRatingAndNotOwnerReviews() {
+        ReviewRequest req = new ReviewRequest();
+        req.setBookingId(10L);
+        req.setRating(4);
+        req.setReviewType("RENTER_TO_VEHICLE");
+
+        when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
+        when(bookingRepository.findById(10L)).thenReturn(Optional.of(booking));
+        when(reviewRepository.existsByBookingIdAndReviewerIdAndReviewType(10L, 1L, "RENTER_TO_VEHICLE"))
+                .thenReturn(false);
+        when(reviewRepository.getAverageRatingForVehicle(5L)).thenReturn(4.333333);
+
+        reviewService.createReview(req, "renter@test.com");
+
+        assertEquals(new BigDecimal("4.33"), vehicle.getAvgRating());
+        assertEquals(0, owner.getTotalReviews());
+        verify(vehicleRepository).save(vehicle);
+        verify(userRepository, never()).save(owner);
     }
 }

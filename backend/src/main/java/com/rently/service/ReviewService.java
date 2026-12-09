@@ -1,6 +1,7 @@
 package com.rently.service;
 
 import com.rently.dto.review.ReviewRequest;
+import com.rently.dto.review.ReviewResponse;
 import com.rently.exception.BusinessException;
 import com.rently.exception.ForbiddenException;
 import com.rently.model.Booking;
@@ -13,10 +14,14 @@ import com.rently.repository.ReviewRepository;
 import com.rently.repository.UserRepository;
 import com.rently.repository.VehicleRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Arrays;
 import java.util.List;
 
@@ -24,12 +29,15 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ReviewService {
 
+    private static final List<String> USER_REVIEW_TYPES = List.of("OWNER_TO_RENTER", "RENTER_TO_OWNER");
+
     private final ReviewRepository reviewRepository;
     private final BookingRepository bookingRepository;
     private final UserRepository userRepository;
     private final VehicleRepository vehicleRepository;
 
-    private static final List<String> OFFENSIVE_WORDS = Arrays.asList("badword1", "badword2", "hate", "abuse");
+    @Value("${app.moderation.blocked-words:spam,scam,abuse,fraud}")
+    private String blockedWordsCsv;
 
     @Transactional
     public void createReview(ReviewRequest req, String reviewerEmail) {
@@ -62,8 +70,8 @@ public class ReviewService {
             throw new BusinessException("Can only review completed bookings");
         }
 
-        if (reviewRepository.existsByBookingIdAndReviewerId(booking.getId(), reviewer.getId())) {
-            throw new BusinessException("You have already reviewed this booking");
+        if (reviewRepository.existsByBookingIdAndReviewerIdAndReviewType(booking.getId(), reviewer.getId(), reviewType)) {
+            throw new BusinessException("You have already submitted this review type for this booking");
         }
 
         String safeComment = filterOffensiveWords(req.getComment());
@@ -78,35 +86,46 @@ public class ReviewService {
                 .vehicle(vehicle)
                 .rating(req.getRating())
                 .comment(safeComment)
-                .reviewType(req.getReviewType())
+                .reviewType(reviewType)
                 .build();
 
         reviewRepository.save(review);
 
-        // Update aggregates
-        if (vehicle != null) {
+        // Update aggregates cleanly per target type
+        if ("RENTER_TO_VEHICLE".equals(reviewType) && vehicle != null) {
             Double avg = reviewRepository.getAverageRatingForVehicle(vehicle.getId());
             if (avg != null) {
-                vehicle.setAvgRating(BigDecimal.valueOf(avg));
+                vehicle.setAvgRating(BigDecimal.valueOf(avg).setScale(2, RoundingMode.HALF_UP));
                 vehicleRepository.save(vehicle);
             }
-        }
-        
-        if (reviewee != null) {
+        } else if (reviewee != null) {
             Double avg = reviewRepository.getAverageRatingForUser(reviewee.getId());
             if (avg != null) {
-                reviewee.setAvgRating(BigDecimal.valueOf(avg));
-                reviewee.setTotalReviews(reviewee.getTotalReviews() + 1);
+                reviewee.setAvgRating(BigDecimal.valueOf(avg).setScale(2, RoundingMode.HALF_UP));
+                long count = reviewRepository.countByRevieweeIdAndReviewTypeIn(reviewee.getId(), USER_REVIEW_TYPES);
+                reviewee.setTotalReviews((int) count);
                 userRepository.save(reviewee);
             }
         }
     }
 
+    @Transactional(readOnly = true)
+    public Page<ReviewResponse> getVehicleReviews(Long vehicleId, Pageable pageable) {
+        return reviewRepository.findByVehicleIdOrderByCreatedAtDesc(vehicleId, pageable)
+                .map(ReviewResponse::fromEntity);
+    }
+
     private String filterOffensiveWords(String text) {
-        if (text == null || text.isBlank()) return text;
+        if (text == null || text.isBlank() || blockedWordsCsv == null || blockedWordsCsv.isBlank()) {
+            return text;
+        }
         String filtered = text;
-        for (String word : OFFENSIVE_WORDS) {
-            filtered = filtered.replaceAll("(?i)\\b" + word + "\\b", "***");
+        List<String> words = Arrays.stream(blockedWordsCsv.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        for (String word : words) {
+            filtered = filtered.replaceAll("(?i)\\b" + java.util.regex.Pattern.quote(word) + "\\b", "***");
         }
         return filtered;
     }

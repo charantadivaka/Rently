@@ -1,19 +1,20 @@
 package com.rently.controller;
 
 import com.rently.dto.review.ReviewRequest;
+import com.rently.dto.review.ReviewResponse;
 import com.rently.service.ReviewService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
@@ -33,5 +34,13 @@ public class ReviewController {
             @AuthenticationPrincipal UserDetails userDetails) {
         reviewService.createReview(request, userDetails.getUsername());
         return ResponseEntity.ok(Map.of("message", "Review submitted successfully"));
+    }
+
+    @GetMapping("/vehicle/{vehicleId}")
+    @Operation(summary = "Get paginated reviews for a vehicle")
+    public ResponseEntity<Page<ReviewResponse>> getVehicleReviews(
+            @PathVariable Long vehicleId,
+            @PageableDefault(size = 10) Pageable pageable) {
+        return ResponseEntity.ok(reviewService.getVehicleReviews(vehicleId, pageable));
     }
 }
