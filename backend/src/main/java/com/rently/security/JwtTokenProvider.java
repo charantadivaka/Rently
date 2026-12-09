@@ -11,10 +11,15 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.util.Date;
+import java.util.UUID;
 
 @Slf4j
 @Component
 public class JwtTokenProvider {
+
+    public static final String TOKEN_TYPE_ACCESS = "ACCESS";
+    public static final String TOKEN_TYPE_REFRESH = "REFRESH";
+    private static final String CLAIM_TOKEN_TYPE = "token_type";
 
     @Value("${jwt.secret}")
     private String jwtSecret;
@@ -32,20 +37,22 @@ public class JwtTokenProvider {
 
     public String generateAccessToken(Authentication authentication) {
         UserDetails userDetails = (UserDetails) authentication.getPrincipal();
-        return buildToken(userDetails.getUsername(), accessTokenExpiry);
+        return buildToken(userDetails.getUsername(), TOKEN_TYPE_ACCESS, accessTokenExpiry);
     }
 
     public String generateAccessTokenFromEmail(String email) {
-        return buildToken(email, accessTokenExpiry);
+        return buildToken(email, TOKEN_TYPE_ACCESS, accessTokenExpiry);
     }
 
     public String generateRefreshToken(String email) {
-        return buildToken(email, refreshTokenExpiry);
+        return buildToken(email, TOKEN_TYPE_REFRESH, refreshTokenExpiry);
     }
 
-    private String buildToken(String subject, long expiryMs) {
+    private String buildToken(String subject, String tokenType, long expiryMs) {
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(subject)
+                .claim(CLAIM_TOKEN_TYPE, tokenType)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + expiryMs))
                 .signWith(getSigningKey())
@@ -56,9 +63,40 @@ public class JwtTokenProvider {
         return parseClaims(token).getSubject();
     }
 
+    public String extractTokenType(String token) {
+        return parseClaims(token).get(CLAIM_TOKEN_TYPE, String.class);
+    }
+
+    public String extractJti(String token) {
+        return parseClaims(token).getId();
+    }
+
     public boolean validateToken(String token) {
         try {
             parseClaims(token);
+            return true;
+        } catch (JwtException | IllegalArgumentException ex) {
+            log.warn("Invalid JWT token: {}", ex.getMessage());
+            return false;
+        }
+    }
+
+    public boolean validateAccessToken(String token) {
+        return validateTokenWithType(token, TOKEN_TYPE_ACCESS);
+    }
+
+    public boolean validateRefreshToken(String token) {
+        return validateTokenWithType(token, TOKEN_TYPE_REFRESH);
+    }
+
+    private boolean validateTokenWithType(String token, String expectedType) {
+        try {
+            Claims claims = parseClaims(token);
+            String tokenType = claims.get(CLAIM_TOKEN_TYPE, String.class);
+            if (!expectedType.equals(tokenType)) {
+                log.warn("JWT token type mismatch: expected={}, actual={}", expectedType, tokenType);
+                return false;
+            }
             return true;
         } catch (JwtException | IllegalArgumentException ex) {
             log.warn("Invalid JWT token: {}", ex.getMessage());

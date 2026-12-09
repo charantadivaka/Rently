@@ -91,6 +91,7 @@ public class VehicleController {
     }
 
     @GetMapping("/my")
+    @PreAuthorize("hasAnyRole('OWNER', 'BOTH', 'ADMIN')")
     @Operation(summary = "Get all vehicles owned by current user")
     public ResponseEntity<List<VehicleResponse>> myVehicles(@AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(vehicleService.myVehicles(userDetails.getUsername()).stream().map(VehicleResponse::fromEntity).toList());

@@ -37,9 +37,9 @@ public class SecurityConfig {
     private String allowedOrigins;
 
     private static final String[] PUBLIC_URLS = {
-            "/v1/auth/**",
-            "/v1/vehicles/search",
-            "/v1/vehicles/{id}",
+            "/v1/auth/register",
+            "/v1/auth/login",
+            "/v1/auth/refresh",
             "/ws/**",
             "/swagger-ui/**",
             "/v3/api-docs/**",
@@ -53,6 +53,7 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers(HttpMethod.GET, "/v1/vehicles/my").authenticated()
                 .requestMatchers(PUBLIC_URLS).permitAll()
                 .requestMatchers(HttpMethod.GET, "/v1/vehicles/**").permitAll()
                 .requestMatchers("/v1/admin/**").hasRole("ADMIN")

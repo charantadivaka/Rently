@@ -69,7 +69,7 @@ public class AuthService {
 
     public AuthResponse refresh(RefreshTokenRequest req) {
         String token = req.getRefreshToken();
-        if (!tokenProvider.validateToken(token)) {
+        if (!tokenProvider.validateRefreshToken(token)) {
             throw new UnauthorizedException("Invalid or expired refresh token");
         }
         
