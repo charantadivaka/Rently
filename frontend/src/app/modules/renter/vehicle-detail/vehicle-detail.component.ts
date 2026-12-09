@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { RazorpayService } from '../../../core/services/razorpay.service';
+import { ToastService } from '../../../core/services/toast.service';
 import { Vehicle } from '../../../core/models/models';
 
 @Component({
@@ -388,6 +390,8 @@ export class VehicleDetailComponent implements OnInit {
     private route: ActivatedRoute,
     private api: ApiService,
     private auth: AuthService,
+    private razorpay: RazorpayService,
+    private toast: ToastService,
     private router: Router
   ) {}
 
@@ -419,7 +423,22 @@ export class VehicleDetailComponent implements OnInit {
       endTime: this.toLocalDateTimeString(this.endTime),
       pickupLocation: this.pickupLocation || undefined
     }).subscribe({
-      next: () => this.router.navigate(['/bookings']),
+      next: (createdBooking) => {
+        this.razorpay.payForBooking(createdBooking).subscribe({
+          next: (result) => {
+            if (result === 'verified') {
+              this.toast.show('Payment verified! Booking confirmed.', 'success');
+            } else {
+              this.toast.show('Booking saved as Pending. Pay from My Rentals to confirm.', 'info');
+            }
+            this.router.navigate(['/bookings']);
+          },
+          error: () => {
+            this.toast.show('Booking created as Pending. Complete payment from My Rentals.', 'info');
+            this.router.navigate(['/bookings']);
+          }
+        });
+      },
       error: (err) => {
         this.booking = false;
         this.bookingError = err?.error?.message || 'Booking failed. Please try again.';

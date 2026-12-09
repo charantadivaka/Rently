@@ -72,6 +72,7 @@ export interface Booking {
   pickupLocation?: string;
   dropoffLocation?: string;
   surgePriceApplied?: boolean;
+  hasReviewed?: boolean;
   vehicle: VehicleSummary;
   owner: UserSummary;
   renter: UserSummary;

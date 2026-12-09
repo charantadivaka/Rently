@@ -12,6 +12,7 @@ import com.rently.model.VehicleMedia;
 import com.rently.model.enums.BookingStatus;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.InspectionRepository;
+import com.rently.repository.ReviewRepository;
 import com.rently.repository.UserRepository;
 import com.rently.repository.VehicleAvailabilityRepository;
 import com.rently.repository.VehicleRepository;
@@ -39,6 +40,7 @@ public class BookingService {
     private final VehicleRepository vehicleRepository;
     private final VehicleAvailabilityRepository vehicleAvailabilityRepository;
     private final InspectionRepository inspectionRepository;
+    private final ReviewRepository reviewRepository;
     private final UserRepository userRepository;
     private final ChatService chatService;
     private final NotificationService notificationService;
@@ -213,20 +215,33 @@ public class BookingService {
     @Transactional(readOnly = true)
     public Page<BookingResponse> getRenterBookings(String email, Pageable pageable) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
-        return bookingRepository.findByRenterIdOrderByCreatedAtDesc(user.getId(), pageable).map(this::toResponse);
+        Page<Booking> page = bookingRepository.findByRenterIdOrderByCreatedAtDesc(user.getId(), pageable);
+        java.util.Set<Long> reviewedIds = resolveReviewedBookingIds(user.getId(), page.getContent());
+        return page.map(b -> toResponse(b, reviewedIds.contains(b.getId())));
     }
 
     @Transactional(readOnly = true)
     public Page<BookingResponse> getOwnerBookings(String email, Pageable pageable) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
-        return bookingRepository.findByOwnerIdOrderByCreatedAtDesc(user.getId(), pageable).map(this::toResponse);
+        Page<Booking> page = bookingRepository.findByOwnerIdOrderByCreatedAtDesc(user.getId(), pageable);
+        java.util.Set<Long> reviewedIds = resolveReviewedBookingIds(user.getId(), page.getContent());
+        return page.map(b -> toResponse(b, reviewedIds.contains(b.getId())));
     }
 
     @Transactional(readOnly = true)
     public BookingResponse getBookingById(Long bookingId, String email) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
         Booking booking = getAndValidateAccess(bookingId, user.getId());
-        return toResponse(booking);
+        java.util.Set<Long> reviewedIds = resolveReviewedBookingIds(user.getId(), java.util.List.of(booking));
+        return toResponse(booking, reviewedIds.contains(booking.getId()));
+    }
+
+    private java.util.Set<Long> resolveReviewedBookingIds(Long userId, java.util.List<Booking> bookings) {
+        if (bookings.isEmpty()) {
+            return java.util.Set.of();
+        }
+        java.util.List<Long> bookingIds = bookings.stream().map(Booking::getId).toList();
+        return new java.util.HashSet<>(reviewRepository.findReviewedBookingIds(userId, bookingIds));
     }
 
     // --- Helpers ---
@@ -267,6 +282,10 @@ public class BookingService {
     }
 
     private BookingResponse toResponse(Booking b) {
+        return toResponse(b, false);
+    }
+
+    private BookingResponse toResponse(Booking b, boolean hasReviewed) {
         String primaryImg = b.getVehicle().getMediaList().stream()
                 .filter(VehicleMedia::isPrimary).map(VehicleMedia::getUrl)
                 .findFirst().orElse(null);
@@ -290,6 +309,7 @@ public class BookingService {
                 .totalAmount(b.getTotalAmount())
                 .pickupLocation(b.getPickupLocation())
                 .surgePriceApplied(surgeApplied)
+                .hasReviewed(hasReviewed)
                 .vehicle(BookingResponse.VehicleSummary.builder()
                         .id(b.getVehicle().getId())
                         .brand(b.getVehicle().getBrand())

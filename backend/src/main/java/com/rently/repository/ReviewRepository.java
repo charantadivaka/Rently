@@ -28,4 +28,7 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     long countByRevieweeIdAndReviewTypeIn(Long userId, List<String> reviewTypes);
 
     boolean existsByBookingIdAndReviewerIdAndReviewType(Long bookingId, Long reviewerId, String reviewType);
+
+    @Query("SELECT DISTINCT r.booking.id FROM Review r WHERE r.reviewer.id = :reviewerId AND r.booking.id IN :bookingIds")
+    List<Long> findReviewedBookingIds(@Param("reviewerId") Long reviewerId, @Param("bookingIds") List<Long> bookingIds);
 }

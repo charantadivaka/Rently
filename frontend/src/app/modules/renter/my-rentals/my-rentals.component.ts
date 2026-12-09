@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
+import { RazorpayService } from '../../../core/services/razorpay.service';
+import { ToastService } from '../../../core/services/toast.service';
 import { Booking } from '../../../core/models/models';
 
 @Component({
@@ -74,6 +76,12 @@ import { Booking } from '../../../core/models/models';
                 <small>{{ b.totalHours | number:'1.1-1' }} hrs</small>
               </div>
               <div class="booking-actions">
+                <button *ngIf="b.status === 'PENDING'"
+                        class="btn btn-primary btn-sm"
+                        [disabled]="payingBookingId === b.id"
+                        (click)="payNow(b)">
+                  {{ payingBookingId === b.id ? 'Processing...' : '💳 Pay Now' }}
+                </button>
                 <a [routerLink]="['/bookings', b.id, 'ride']"
                    *ngIf="b.status === 'ACTIVE'"
                    class="btn btn-accent btn-sm">
@@ -85,7 +93,7 @@ import { Booking } from '../../../core/models/models';
                   📸 Pre-Inspection
                 </a>
                 <a [routerLink]="['/reviews/leave', b.id]"
-                   *ngIf="b.status === 'COMPLETED' && !hasReviewed(b.id)"
+                   *ngIf="b.status === 'COMPLETED' && !hasReviewed(b)"
                    class="btn btn-ghost btn-sm">
                   ⭐ Review
                 </a>
@@ -207,7 +215,7 @@ export class MyRentalsComponent implements OnInit {
   currentPage = 0;
   totalPages = 1;
   selectedStatus = '';
-  reviewedBookingIds = new Set<number>();
+  payingBookingId: number | null = null;
 
   tabs = [
     { value: '', label: 'All', icon: '📋', count: 0 },
@@ -218,7 +226,11 @@ export class MyRentalsComponent implements OnInit {
     { value: 'CANCELLED', label: 'Cancelled', icon: '✕', count: 0 }
   ];
 
-  constructor(private api: ApiService) {}
+  constructor(
+    private api: ApiService,
+    private razorpay: RazorpayService,
+    private toast: ToastService
+  ) {}
 
   ngOnInit(): void {
     this.loadPage(0);
@@ -261,9 +273,27 @@ export class MyRentalsComponent implements OnInit {
     return ['PENDING', 'CONFIRMED'].includes(status);
   }
 
-  hasReviewed(bookingId: number): boolean {
-    // Note: Would ideally come from the backend payload (e.g. b.hasReviewed)
-    return this.reviewedBookingIds.has(bookingId);
+  hasReviewed(booking: Booking): boolean {
+    return Boolean(booking.hasReviewed);
+  }
+
+  payNow(booking: Booking): void {
+    this.payingBookingId = booking.id;
+    this.razorpay.payForBooking(booking).subscribe({
+      next: (result) => {
+        this.payingBookingId = null;
+        if (result === 'verified') {
+          this.toast.show('Payment verified! Booking confirmed.', 'success');
+          this.loadPage(this.currentPage);
+        } else {
+          this.toast.show('Payment cancelled. You can retry anytime while pending.', 'info');
+        }
+      },
+      error: (err) => {
+        this.payingBookingId = null;
+        this.toast.show(err?.message || err?.error?.message || 'Payment could not be completed.', 'error');
+      }
+    });
   }
 
   cancelBooking(id: number): void {

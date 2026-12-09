@@ -11,6 +11,7 @@ import com.rently.model.enums.BookingStatus;
 import com.rently.model.enums.VehicleType;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.InspectionRepository;
+import com.rently.repository.ReviewRepository;
 import com.rently.repository.UserRepository;
 import com.rently.repository.VehicleAvailabilityRepository;
 import com.rently.repository.VehicleRepository;
@@ -48,6 +49,9 @@ class BookingServiceTest {
 
     @Mock
     private InspectionRepository inspectionRepository;
+
+    @Mock
+    private ReviewRepository reviewRepository;
 
     @Mock
     private UserRepository userRepository;

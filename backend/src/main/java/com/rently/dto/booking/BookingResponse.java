@@ -20,6 +20,7 @@ public class BookingResponse {
     private BigDecimal totalAmount;
     private String pickupLocation;
     private boolean surgePriceApplied;
+    private boolean hasReviewed;
     private VehicleSummary vehicle;
     private UserSummary owner;
     private UserSummary renter;
