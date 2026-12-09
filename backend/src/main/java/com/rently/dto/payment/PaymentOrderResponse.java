@@ -11,4 +11,5 @@ public class PaymentOrderResponse {
     private String orderId;
     private BigDecimal amount;
     private String currency;
+    private String keyId;
 }

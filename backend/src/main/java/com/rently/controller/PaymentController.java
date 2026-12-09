@@ -33,8 +33,10 @@ public class PaymentController {
 
     @PostMapping("/verify")
     @Operation(summary = "Verify Razorpay payment signature")
-    public ResponseEntity<?> verifyPayment(@Valid @RequestBody PaymentVerifyRequest req) {
-        paymentService.verifyPayment(req);
+    public ResponseEntity<?> verifyPayment(
+            @Valid @RequestBody PaymentVerifyRequest req,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        paymentService.verifyPayment(req, userDetails.getUsername());
         return ResponseEntity.ok(Map.of("message", "Payment verified successfully"));
     }
 }
