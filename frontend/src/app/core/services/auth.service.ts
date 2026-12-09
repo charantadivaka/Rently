@@ -1,9 +1,10 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { BehaviorSubject, Observable, tap } from 'rxjs';
+import { BehaviorSubject, Observable, tap, throwError } from 'rxjs';
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { AuthResponse, User } from '../models/models';
+import { WebSocketService } from './websocket.service';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -15,7 +16,11 @@ export class AuthService {
   private currentUserSubject = new BehaviorSubject<User | null>(this.loadUser());
   currentUser$ = this.currentUserSubject.asObservable();
 
-  constructor(private http: HttpClient, private router: Router) {}
+  constructor(
+    private http: HttpClient,
+    private router: Router,
+    private wsService: WebSocketService
+  ) {}
 
   register(payload: { name: string; email: string; phone: string; password: string; role: string }): Observable<AuthResponse> {
     return this.http.post<AuthResponse>(`${this.API}/register`, payload).pipe(
@@ -29,7 +34,18 @@ export class AuthService {
     );
   }
 
+  refreshToken(): Observable<AuthResponse> {
+    const refreshToken = this.refreshTokenValue;
+    if (!refreshToken) {
+      return throwError(() => new Error('No refresh token available'));
+    }
+    return this.http.post<AuthResponse>(`${this.API}/refresh`, { refreshToken }).pipe(
+      tap(res => this.handleAuth(res))
+    );
+  }
+
   logout(): void {
+    this.wsService.disconnect();
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.REFRESH_TOKEN_KEY);
     localStorage.removeItem(this.USER_KEY);
@@ -39,6 +55,10 @@ export class AuthService {
 
   get token(): string | null {
     return localStorage.getItem(this.TOKEN_KEY);
+  }
+
+  get refreshTokenValue(): string | null {
+    return localStorage.getItem(this.REFRESH_TOKEN_KEY);
   }
 
   get currentUser(): User | null {
@@ -78,6 +98,14 @@ export class AuthService {
 
   private loadUser(): User | null {
     const stored = localStorage.getItem(this.USER_KEY);
-    return stored ? JSON.parse(stored) : null;
+    if (!stored) {
+      return null;
+    }
+    try {
+      return JSON.parse(stored) as User;
+    } catch {
+      localStorage.removeItem(this.USER_KEY);
+      return null;
+    }
   }
 }
