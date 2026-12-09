@@ -1,5 +1,6 @@
 package com.rently.service;
 
+import com.rently.dto.kyc.KycDocumentDto;
 import com.rently.exception.BusinessException;
 import com.rently.exception.ForbiddenException;
 import com.rently.model.KycDocument;
@@ -13,6 +14,8 @@ import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 @Slf4j
 @Service
@@ -43,6 +46,14 @@ public class KycService {
         String url = "/api/v1/kyc/files/" + user.getId() + "/" + filename;
         saveKycRecord(user, "DRIVING_LICENSE", url);
         log.info("Driving License document submitted for verification by user: {}", email);
+    }
+
+    @Transactional(readOnly = true)
+    public List<KycDocumentDto> getMyKycDocuments(String email) {
+        User user = getUser(email);
+        return kycDocumentRepository.findByUserId(user.getId()).stream()
+                .map(KycDocumentDto::fromEntity)
+                .toList();
     }
 
     public Resource loadKycFile(Long targetUserId, String filename, String requesterEmail) {

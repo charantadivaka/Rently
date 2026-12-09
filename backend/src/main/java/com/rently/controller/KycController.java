@@ -1,5 +1,6 @@
 package com.rently.controller;
 
+import com.rently.dto.kyc.KycDocumentDto;
 import com.rently.service.KycService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -12,6 +13,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -23,21 +25,27 @@ public class KycController {
     private final KycService kycService;
 
     @PostMapping("/aadhaar")
-    @Operation(summary = "Verify Aadhaar document")
+    @Operation(summary = "Submit Aadhaar document for verification")
     public ResponseEntity<?> verifyAadhaar(
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestParam("file") MultipartFile file) {
         kycService.verifyAadhaar(userDetails.getUsername(), file);
-        return ResponseEntity.ok(Map.of("message", "Aadhaar verified successfully"));
+        return ResponseEntity.ok(Map.of("message", "Aadhaar submitted for verification"));
     }
 
     @PostMapping("/dl")
-    @Operation(summary = "Verify Driving License document")
+    @Operation(summary = "Submit Driving License document for verification")
     public ResponseEntity<?> verifyDrivingLicense(
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestParam("file") MultipartFile file) {
         kycService.verifyDrivingLicense(userDetails.getUsername(), file);
-        return ResponseEntity.ok(Map.of("message", "Driving License verified successfully"));
+        return ResponseEntity.ok(Map.of("message", "Driving License submitted for verification"));
+    }
+
+    @GetMapping("/my")
+    @Operation(summary = "Get current user's KYC document submissions")
+    public ResponseEntity<List<KycDocumentDto>> myDocuments(@AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(kycService.getMyKycDocuments(userDetails.getUsername()));
     }
 
     @GetMapping("/files/{userId}/{filename:.+}")

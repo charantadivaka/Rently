@@ -35,7 +35,7 @@ public class AuthService {
             throw new BusinessException("Phone already registered: " + req.getPhone());
         }
 
-        String requestedRole = req.getRole().toUpperCase();
+        String requestedRole = req.getRole() != null ? req.getRole().toUpperCase() : "RENTER";
         if (!"RENTER".equals(requestedRole) && !"OWNER".equals(requestedRole) && !"BOTH".equals(requestedRole)) {
             throw new BusinessException("Invalid role provided");
         }
@@ -51,7 +51,10 @@ public class AuthService {
         User saved = userRepository.save(user);
         log.info("New user registered: {} ({})", saved.getEmail(), saved.getRole());
 
-        return buildAuthResponse(saved, null);
+        String accessToken = tokenProvider.generateAccessTokenFromEmail(saved.getEmail());
+        String refreshToken = tokenProvider.generateRefreshToken(saved.getEmail());
+
+        return buildAuthResponse(saved, accessToken, refreshToken);
     }
 
     public AuthResponse login(LoginRequest req) {
@@ -81,10 +84,6 @@ public class AuthService {
         String newRefreshToken = tokenProvider.generateRefreshToken(email);
         
         return buildAuthResponse(user, newAccessToken, newRefreshToken);
-    }
-
-    private AuthResponse buildAuthResponse(User user, String accessToken) {
-        return buildAuthResponse(user, accessToken, null);
     }
 
     private AuthResponse buildAuthResponse(User user, String accessToken, String refreshToken) {

@@ -71,11 +71,15 @@ class AuthServiceTest {
         when(userRepository.existsByPhone(anyString())).thenReturn(false);
         when(passwordEncoder.encode(anyString())).thenReturn("hashedpassword");
         when(userRepository.save(any(User.class))).thenReturn(testUser);
+        when(tokenProvider.generateAccessTokenFromEmail("john@example.com")).thenReturn("reg_access_token");
+        when(tokenProvider.generateRefreshToken("john@example.com")).thenReturn("reg_refresh_token");
 
         AuthResponse response = authService.register(req);
 
         assertNotNull(response);
         assertEquals("john@example.com", response.getUser().getEmail());
+        assertEquals("reg_access_token", response.getAccessToken());
+        assertEquals("reg_refresh_token", response.getRefreshToken());
         verify(userRepository, times(1)).save(any(User.class));
     }
 
