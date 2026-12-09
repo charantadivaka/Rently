@@ -5,7 +5,8 @@ import { environment } from '../../../environments/environment';
 import {
   Booking, BookingStatus, ChatRoom, Message, PageResponse,
   SosEvent, Vehicle, GpsPing,
-  ReviewRequest, DisputeRequest, DisputeResponse
+  ReviewRequest, DisputeRequest, DisputeResponse,
+  PaymentOrderResponse, PaymentVerifyRequest, OwnerAnalytics
 } from '../models/models';
 
 @Injectable({ providedIn: 'root' })
@@ -28,6 +29,10 @@ export class ApiService {
 
   getVehicle(id: number): Observable<Vehicle> {
     return this.http.get<Vehicle>(`${this.BASE}/vehicles/${id}`);
+  }
+
+  getMyVehicles(): Observable<Vehicle[]> {
+    return this.http.get<Vehicle[]>(`${this.BASE}/vehicles/my`);
   }
 
   // ── Bookings ──────────────────────────────────────────────
@@ -113,8 +118,21 @@ export class ApiService {
   // ── KYC ───────────────────────────────────────────────────
   uploadKycDocument(type: 'aadhaar' | 'dl', file: File): Observable<any> {
     const formData = new FormData();
-    formData.append('document', file);
+    formData.append('file', file);
     return this.http.post<any>(`${this.BASE}/kyc/${type}`, formData);
+  }
+
+  // ── Payments & Analytics ──────────────────────────────────
+  createPaymentOrder(bookingId: number): Observable<PaymentOrderResponse> {
+    return this.http.post<PaymentOrderResponse>(`${this.BASE}/payments/order`, { bookingId });
+  }
+
+  verifyPayment(payload: PaymentVerifyRequest): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(`${this.BASE}/payments/verify`, payload);
+  }
+
+  getOwnerAnalytics(): Observable<OwnerAnalytics> {
+    return this.http.get<OwnerAnalytics>(`${this.BASE}/analytics/owner`);
   }
 
   // ── Reviews & Disputes ────────────────────────────────────

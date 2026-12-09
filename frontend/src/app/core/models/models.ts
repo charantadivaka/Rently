@@ -171,3 +171,26 @@ export interface DisputeResponse {
     renter: { id: number; name: string; email: string };
   };
 }
+
+// ── Payments & Analytics ──────────────────────────────────
+
+export interface PaymentOrderResponse {
+  orderId: string;
+  amount: number;
+  currency: string;
+  keyId: string;
+}
+
+export interface PaymentVerifyRequest {
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+}
+
+export interface OwnerAnalytics {
+  totalVehicles: number;
+  totalBookings: number;
+  totalRevenue: number;
+  averageRating: number;
+  revenueByMonth: Record<string, number>;
+}
