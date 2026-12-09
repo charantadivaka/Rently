@@ -1,9 +1,13 @@
 package com.rently.service;
 
+import com.rently.dto.tracking.GpsPingRequest;
+import com.rently.dto.tracking.SosEventDto;
 import com.rently.dto.tracking.SosRequest;
 import com.rently.exception.ForbiddenException;
 import com.rently.model.Booking;
+import com.rently.model.SosEvent;
 import com.rently.model.User;
+import com.rently.model.enums.BookingStatus;
 import com.rently.model.enums.UserRole;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.SosEventRepository;
@@ -14,14 +18,20 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import java.math.BigDecimal;
+import java.util.Map;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class TrackingServiceTest {
@@ -36,15 +46,16 @@ class TrackingServiceTest {
     @InjectMocks
     private TrackingService trackingService;
 
+    private User renter;
     private User outsider;
     private Booking booking;
 
     @BeforeEach
     void setUp() {
-        User renter = User.builder().id(1L).email("renter@test.com").role(UserRole.RENTER).build();
-        User owner = User.builder().id(2L).email("owner@test.com").role(UserRole.OWNER).build();
+        renter = User.builder().id(1L).name("Renter").email("renter@test.com").role(UserRole.RENTER).build();
+        User owner = User.builder().id(2L).name("Owner").email("owner@test.com").role(UserRole.OWNER).build();
         outsider = User.builder().id(3L).email("outsider@test.com").role(UserRole.RENTER).build();
-        booking = Booking.builder().id(10L).renter(renter).owner(owner).build();
+        booking = Booking.builder().id(10L).renter(renter).owner(owner).status(BookingStatus.ACTIVE).build();
     }
 
     @Test
@@ -66,5 +77,48 @@ class TrackingServiceTest {
         when(bookingRepository.findById(10L)).thenReturn(Optional.of(booking));
 
         assertThrows(ForbiddenException.class, () -> trackingService.triggerSos(req, "outsider@test.com"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void triggerSosShouldStillPersistAndBroadcastWhenRedisIsDown() {
+        SosRequest req = new SosRequest();
+        req.setBookingId(10L);
+        req.setLat(new BigDecimal("12.9716"));
+        req.setLng(new BigDecimal("77.5946"));
+
+        ValueOperations<String, Object> valueOps = mock(ValueOperations.class);
+        when(redisTemplate.opsForValue()).thenReturn(valueOps);
+        doThrow(new RedisConnectionFailureException("Redis down")).when(valueOps).set(anyString(), any(), any());
+
+        when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
+        when(bookingRepository.findById(10L)).thenReturn(Optional.of(booking));
+        when(sosEventRepository.findByBookingIdAndStatus(10L, "ACTIVE")).thenReturn(Optional.empty());
+        when(sosEventRepository.save(any(SosEvent.class))).thenAnswer(inv -> {
+            SosEvent s = inv.getArgument(0);
+            s.setId(55L);
+            return s;
+        });
+
+        SosEventDto dto = trackingService.triggerSos(req, "renter@test.com");
+
+        assertEquals(55L, dto.getId());
+        assertEquals("ACTIVE", dto.getStatus());
+        verify(messagingTemplate).convertAndSend(eq("/topic/sos/10"), any(Map.class));
+    }
+
+    @Test
+    void recordPingShouldStillBroadcastWhenRedisIsDown() {
+        GpsPingRequest req = new GpsPingRequest();
+        req.setBookingId(10L);
+        req.setLat(new BigDecimal("12.9716"));
+        req.setLng(new BigDecimal("77.5946"));
+
+        when(bookingRepository.findById(10L)).thenReturn(Optional.of(booking));
+        when(redisTemplate.opsForValue()).thenThrow(new RedisConnectionFailureException("Redis down"));
+
+        trackingService.recordPing(req, "renter@test.com");
+
+        verify(messagingTemplate).convertAndSend(eq("/topic/tracking/10"), any(Map.class));
     }
 }

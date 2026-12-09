@@ -1,0 +1,70 @@
+package com.rently.service;
+
+import com.rently.dto.chat.MessageDto;
+import com.rently.dto.chat.SendMessageRequest;
+import com.rently.model.ChatRoom;
+import com.rently.model.Message;
+import com.rently.model.User;
+import com.rently.repository.ChatRoomRepository;
+import com.rently.repository.MessageRepository;
+import com.rently.repository.UserRepository;
+import com.rently.util.EncryptionUtil;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class ChatServiceTest {
+
+    @Mock private ChatRoomRepository chatRoomRepository;
+    @Mock private MessageRepository messageRepository;
+    @Mock private UserRepository userRepository;
+    @Mock private SimpMessagingTemplate messagingTemplate;
+    @Mock private StringRedisTemplate redisTemplate;
+    @Mock private EncryptionUtil encryptionUtil;
+    @Mock private NotificationService notificationService;
+
+    @InjectMocks
+    private ChatService chatService;
+
+    @Test
+    void sendMessageShouldSucceedWhenRedisIsUnavailable() {
+        User owner = User.builder().id(1L).name("Owner").email("owner@test.com").build();
+        User renter = User.builder().id(2L).name("Renter").email("renter@test.com").build();
+        ChatRoom room = ChatRoom.builder().id(7L).owner(owner).renter(renter).build();
+
+        SendMessageRequest req = new SendMessageRequest();
+        req.setRoomId(7L);
+        req.setContent("Hello!");
+
+        when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
+        when(chatRoomRepository.findById(7L)).thenReturn(Optional.of(room));
+        when(encryptionUtil.encrypt("Hello!")).thenReturn("encrypted");
+        when(encryptionUtil.decrypt("encrypted")).thenReturn("Hello!");
+        when(messageRepository.save(any(Message.class))).thenAnswer(inv -> {
+            Message m = inv.getArgument(0);
+            m.setId(101L);
+            return m;
+        });
+        when(redisTemplate.opsForSet()).thenThrow(new RedisConnectionFailureException("Redis down"));
+
+        MessageDto result = chatService.sendMessage(req, "renter@test.com");
+
+        assertEquals(101L, result.getId());
+        assertEquals("Hello!", result.getContent());
+        verify(messagingTemplate).convertAndSend(eq("/topic/chat/7"), any(MessageDto.class));
+        verify(notificationService).notifyNewChatMessage(owner, "Renter");
+    }
+}

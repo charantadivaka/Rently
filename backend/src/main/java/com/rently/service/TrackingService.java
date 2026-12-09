@@ -62,7 +62,11 @@ public class TrackingService {
         locationData.put("timestamp", System.currentTimeMillis());
 
         String key = String.format(TRACKING_KEY, req.getBookingId());
-        redisTemplate.opsForValue().set(key, locationData, TRACKING_TTL);
+        try {
+            redisTemplate.opsForValue().set(key, locationData, TRACKING_TTL);
+        } catch (Exception ex) {
+            log.warn("Redis unavailable while storing GPS ping for booking {}: {}", req.getBookingId(), ex.getMessage());
+        }
 
         // Broadcast to WebSocket subscribers (owner watching live)
         messagingTemplate.convertAndSend("/topic/tracking/" + req.getBookingId(), locationData);
@@ -82,7 +86,13 @@ public class TrackingService {
         }
 
         String key = String.format(TRACKING_KEY, bookingId);
-        Object location = redisTemplate.opsForValue().get(key);
+        Object location;
+        try {
+            location = redisTemplate.opsForValue().get(key);
+        } catch (Exception ex) {
+            log.warn("Redis unavailable while fetching live location for booking {}: {}", bookingId, ex.getMessage());
+            throw new ResourceNotFoundException("Live location temporarily unavailable for booking " + bookingId);
+        }
         if (location == null) {
             throw new ResourceNotFoundException("No live location available for booking " + bookingId);
         }
@@ -123,8 +133,12 @@ public class TrackingService {
 
         SosEvent saved = sosEventRepository.save(sos);
 
-        // Mark SOS in Redis for instant visibility
-        redisTemplate.opsForValue().set("sos:active:" + req.getBookingId(), "true", Duration.ofHours(1));
+        // Mark SOS in Redis for instant visibility (never fail SOS if Redis is down)
+        try {
+            redisTemplate.opsForValue().set("sos:active:" + req.getBookingId(), "true", Duration.ofHours(1));
+        } catch (Exception ex) {
+            log.warn("Redis unavailable while caching SOS flag for booking {}: {}", req.getBookingId(), ex.getMessage());
+        }
 
         // Alert owner + platform admin via WebSocket
         messagingTemplate.convertAndSend("/topic/sos/" + req.getBookingId(), Map.of(
@@ -163,7 +177,11 @@ public class TrackingService {
 
         if (sos.getBooking() != null) {
             // Remove from Redis
-            redisTemplate.delete("sos:active:" + sos.getBooking().getId());
+            try {
+                redisTemplate.delete("sos:active:" + sos.getBooking().getId());
+            } catch (Exception ex) {
+                log.warn("Redis unavailable while clearing SOS flag for booking {}: {}", sos.getBooking().getId(), ex.getMessage());
+            }
 
             messagingTemplate.convertAndSend("/topic/sos/" + sos.getBooking().getId(),
                     Map.of("bookingId", sos.getBooking().getId(), "status", "RESOLVED"));

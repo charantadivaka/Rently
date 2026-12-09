@@ -74,11 +74,16 @@ public class ChatService {
         // Push to WebSocket topic for real-time delivery
         messagingTemplate.convertAndSend("/topic/chat/" + room.getId(), dto);
 
-        // Push notification if receiver is offline
+        // Push notification if receiver is offline (fall back cleanly if Redis is unavailable)
         User receiver = room.getOwner().getId().equals(sender.getId()) ? room.getRenter() : room.getOwner();
         String presenceKey = String.format(PRESENCE_KEY_PREFIX, room.getId());
-        Boolean isOnline = redisTemplate.opsForSet().isMember(presenceKey, receiver.getId().toString());
-        if (Boolean.FALSE.equals(isOnline)) {
+        Boolean isOnline = Boolean.FALSE;
+        try {
+            isOnline = redisTemplate.opsForSet().isMember(presenceKey, receiver.getId().toString());
+        } catch (Exception ex) {
+            log.warn("Redis unavailable while checking presence for room {}: {}", room.getId(), ex.getMessage());
+        }
+        if (!Boolean.TRUE.equals(isOnline)) {
             log.debug("Receiver {} is offline, push notification would be sent", receiver.getId());
             notificationService.notifyNewChatMessage(receiver, sender.getName());
         }
@@ -112,8 +117,12 @@ public class ChatService {
     public void updatePresence(Long roomId, String email) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
         String key = String.format(PRESENCE_KEY_PREFIX, roomId);
-        redisTemplate.opsForSet().add(key, user.getId().toString());
-        redisTemplate.expire(key, PRESENCE_TTL);
+        try {
+            redisTemplate.opsForSet().add(key, user.getId().toString());
+            redisTemplate.expire(key, PRESENCE_TTL);
+        } catch (Exception ex) {
+            log.warn("Redis unavailable while updating presence for room {}: {}", roomId, ex.getMessage());
+        }
     }
 
     private boolean isParticipant(ChatRoom room, Long userId) {
