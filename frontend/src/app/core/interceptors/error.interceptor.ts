@@ -64,7 +64,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       }
 
       let errorMsg = 'An unexpected error occurred';
-      if (error.error instanceof ErrorEvent) {
+      if (typeof ErrorEvent !== 'undefined' && error.error instanceof ErrorEvent) {
         errorMsg = `Error: ${error.error.message}`;
       } else if (error.status === 403) {
         errorMsg = 'You do not have permission to perform this action.';
