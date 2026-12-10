@@ -1,13 +1,15 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
+import { ToastService } from '../../../core/services/toast.service';
 import { Booking } from '../../../core/models/models';
 
 @Component({
   selector: 'app-manage-bookings',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   template: `
     <div class="manage-page">
       <div class="container">
@@ -63,7 +65,7 @@ import { Booking } from '../../../core/models/models';
               </div>
               <div class="owner-payout">
                 <span>Your payout:</span>
-                <strong>₹{{ b.ownerPayout | number:'1.0-0' }}</strong>
+                <strong>₹{{ getOwnerPayout(b) | number:'1.0-0' }}</strong>
               </div>
               <div class="booking-actions">
                 <ng-container *ngIf="b.status === 'PENDING'">
@@ -75,14 +77,25 @@ import { Booking } from '../../../core/models/models';
                   </button>
                 </ng-container>
                 <ng-container *ngIf="b.status === 'CONFIRMED'">
-                  <button class="btn btn-accent btn-sm" (click)="startRide(b.id)">
-                    🚀 Start Ride
+                  <span class="status-hint">⏳ Awaiting renter pre-inspection & ride start</span>
+                  <button class="btn btn-ghost btn-sm danger-btn" (click)="reject(b.id)">
+                    ✕ Cancel Booking
                   </button>
                 </ng-container>
                 <ng-container *ngIf="b.status === 'ACTIVE'">
+                  <a [routerLink]="['/bookings', b.id, 'inspect', 'POST']"
+                     class="btn btn-ghost btn-sm">
+                    📸 Post-Inspection
+                  </a>
                   <button class="btn btn-primary btn-sm" (click)="completeRide(b.id)">
                     🏁 Mark Complete
                   </button>
+                </ng-container>
+                <ng-container *ngIf="b.status === 'COMPLETED' && !b.hasReviewed">
+                  <a [routerLink]="['/reviews/leave', b.id]"
+                     class="btn btn-ghost btn-sm">
+                    ⭐ Review Renter
+                  </a>
                 </ng-container>
               </div>
             </div>
@@ -159,7 +172,8 @@ import { Booking } from '../../../core/models/models';
     .owner-payout { font-size: 0.8rem; color: var(--text-secondary); text-align: right; }
     .owner-payout strong { color: var(--primary-light); }
 
-    .booking-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .booking-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+    .status-hint { font-size: 0.75rem; color: var(--text-muted); }
     .danger-btn:hover { color: var(--danger); border-color: var(--danger); }
 
     .empty-state {
@@ -187,10 +201,11 @@ export class ManageBookingsComponent implements OnInit {
     { value: 'PENDING', label: 'Pending', icon: '⏳', count: 0 },
     { value: 'CONFIRMED', label: 'Confirmed', icon: '✅', count: 0 },
     { value: 'ACTIVE', label: 'Active', icon: '🟢', count: 0 },
-    { value: 'COMPLETED', label: 'Completed', icon: '🏁', count: 0 }
+    { value: 'COMPLETED', label: 'Completed', icon: '🏁', count: 0 },
+    { value: 'CANCELLED', label: 'Cancelled', icon: '✕', count: 0 }
   ];
 
-  constructor(private api: ApiService) {}
+  constructor(private api: ApiService, private toast: ToastService) {}
 
   ngOnInit(): void { this.loadPage(0); }
 
@@ -222,26 +237,44 @@ export class ManageBookingsComponent implements OnInit {
 
   updateTabCounts(): void {
     this.tabs[0].count = this.bookings.length;
-    ['PENDING', 'CONFIRMED', 'ACTIVE', 'COMPLETED'].forEach((s, i) => {
+    ['PENDING', 'CONFIRMED', 'ACTIVE', 'COMPLETED', 'CANCELLED'].forEach((s, i) => {
       this.tabs[i + 1].count = this.bookings.filter(b => b.status === s).length;
     });
   }
 
+  getOwnerPayout(booking: Booking): number {
+    if (booking.ownerPayout !== undefined && booking.ownerPayout !== null) {
+      return booking.ownerPayout;
+    }
+    return Math.max(0, (booking.baseAmount || 0) - (booking.platformFee || 0));
+  }
+
   confirm(id: number): void {
-    this.api.confirmBooking(id).subscribe(() => this.loadPage(this.currentPage));
+    this.api.confirmBooking(id).subscribe({
+      next: () => {
+        this.toast.show('Booking confirmed.', 'success');
+        this.loadPage(this.currentPage);
+      }
+    });
   }
 
   reject(id: number): void {
-    if (!confirm('Reject this booking?')) return;
-    this.api.cancelBooking(id, 'Rejected by owner').subscribe(() => this.loadPage(this.currentPage));
-  }
-
-  startRide(id: number): void {
-    this.api.startRide(id).subscribe(() => this.loadPage(this.currentPage));
+    if (!confirm('Cancel/reject this booking?')) return;
+    this.api.cancelBooking(id, 'Cancelled by owner').subscribe({
+      next: () => {
+        this.toast.show('Booking cancelled.', 'info');
+        this.loadPage(this.currentPage);
+      }
+    });
   }
 
   completeRide(id: number): void {
     if (!confirm('Mark this ride as complete?')) return;
-    this.api.completeRide(id).subscribe(() => this.loadPage(this.currentPage));
+    this.api.completeRide(id).subscribe({
+      next: () => {
+        this.toast.show('Ride marked as completed.', 'success');
+        this.loadPage(this.currentPage);
+      }
+    });
   }
 }

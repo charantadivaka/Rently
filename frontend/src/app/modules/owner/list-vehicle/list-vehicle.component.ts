@@ -1,9 +1,8 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
-import { AuthService } from '../../../core/services/auth.service';
 import { environment } from '../../../../environments/environment';
 
 interface VehicleForm {
@@ -79,7 +78,7 @@ interface VehicleForm {
               <div class="form-group">
                 <label class="form-label">Year *</label>
                 <input type="number" class="form-input" placeholder="2022"
-                       [(ngModel)]="form.year" name="year" min="2000" max="2025" required />
+                       [(ngModel)]="form.year" name="year" min="2000" [max]="maxYear" required />
               </div>
               <div class="form-group">
                 <label class="form-label">Color</label>
@@ -126,7 +125,8 @@ interface VehicleForm {
 
             <div class="step-actions">
               <button type="button" class="btn btn-primary"
-                      (click)="nextStep()" [disabled]="!form.brand || !form.model || !form.vehicleType">
+                      (click)="nextStep()"
+                      [disabled]="!form.brand.trim() || !form.model.trim() || !form.licensePlate.trim() || !form.year || form.year < 2000 || form.year > maxYear || !form.vehicleType">
                 Continue →
               </button>
             </div>
@@ -187,7 +187,7 @@ interface VehicleForm {
             <div class="step-actions">
               <button type="button" class="btn btn-ghost" (click)="prevStep()">← Back</button>
               <button type="button" class="btn btn-primary"
-                      (click)="nextStep()" [disabled]="!form.basePricePerHour || !form.locationAddress">
+                      (click)="nextStep()" [disabled]="!form.basePricePerHour || form.basePricePerHour < 10 || !form.locationAddress.trim()">
                 Continue →
               </button>
             </div>
@@ -219,12 +219,15 @@ interface VehicleForm {
               </div>
             </div>
 
+            <div *ngIf="photoFiles.length > 0 && photoFiles.length < 3" class="alert-error">
+              Please upload at least {{ 3 - photoFiles.length }} more photo(s) ({{ photoFiles.length }}/3).
+            </div>
             <div *ngIf="submitError" class="alert-error">{{ submitError }}</div>
 
             <div class="step-actions">
               <button type="button" class="btn btn-ghost" (click)="prevStep()">← Back</button>
               <button type="submit" class="btn btn-primary"
-                      [disabled]="submitting || photoFiles.length < 1">
+                      [disabled]="submitting || photoFiles.length < 3">
                 <span *ngIf="submitting" class="spinner-sm"></span>
                 {{ submitting ? 'Listing...' : '🚀 List My Vehicle' }}
               </button>
@@ -357,6 +360,7 @@ interface VehicleForm {
   `]
 })
 export class ListVehicleComponent {
+  readonly maxYear = new Date().getFullYear() + 1;
   currentStep = 0;
   submitted = false;
   submitting = false;
@@ -392,11 +396,7 @@ export class ListVehicleComponent {
     { value: 'EV', icon: '⚡', label: 'EV' }
   ];
 
-  constructor(
-    private http: HttpClient,
-    private auth: AuthService,
-    private router: Router
-  ) {}
+  constructor(private http: HttpClient) {}
 
   nextStep(): void { if (this.currentStep < 2) this.currentStep++; }
   prevStep(): void { if (this.currentStep > 0) this.currentStep--; }
@@ -427,7 +427,10 @@ export class ListVehicleComponent {
   }
 
   submit(): void {
-    if (this.photoFiles.length < 1) return;
+    if (this.photoFiles.length < 3) {
+      this.submitError = 'Please upload at least 3 vehicle photos.';
+      return;
+    }
     this.submitting = true;
     this.submitError = '';
 
@@ -435,15 +438,12 @@ export class ListVehicleComponent {
     Object.entries(this.form).forEach(([k, v]) => {
       if (v !== null && v !== undefined) formData.append(k, String(v));
     });
-    this.photoFiles.forEach((p, i) => {
+    this.photoFiles.forEach(p => {
       formData.append('images', p.file);
-      if (i === this.primaryIndex) formData.append('primaryIndex', String(i));
     });
+    formData.append('primaryIndex', String(this.primaryIndex));
 
-    const token = this.auth.token;
-    this.http.post(`${environment.apiUrl}/vehicles`, formData, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
-    }).subscribe({
+    this.http.post(`${environment.apiUrl}/vehicles`, formData).subscribe({
       next: () => {
         this.submitting = false;
         this.submitted = true;

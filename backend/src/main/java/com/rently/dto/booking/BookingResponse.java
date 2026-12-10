@@ -18,6 +18,7 @@ public class BookingResponse {
     private BigDecimal platformFee;
     private BigDecimal securityDeposit;
     private BigDecimal totalAmount;
+    private BigDecimal ownerPayout;
     private String pickupLocation;
     private boolean surgePriceApplied;
     private boolean hasReviewed;

@@ -1,8 +1,9 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
-import { AuthService } from '../../../core/services/auth.service';
+import { ToastService } from '../../../core/services/toast.service';
 import { Booking } from '../../../core/models/models';
 
 @Component({
@@ -170,33 +171,50 @@ export class OwnerDashboardComponent implements OnInit {
     { icon: '⭐', value: '—', label: 'Avg Rating' }
   ];
 
-  constructor(private api: ApiService, private auth: AuthService) {}
+  constructor(private api: ApiService, private toast: ToastService) {}
 
   ngOnInit(): void {
-    this.api.getMyListings(0, 10).subscribe({
-      next: (res) => {
-        this.pendingBookings = res.content.filter(b => b.status === 'PENDING');
-        this.stats[1].value = String(res.totalElements);
-        const totalEarned = res.content
-          .filter(b => b.status === 'COMPLETED')
-          .reduce((sum, b) => sum + (b.ownerPayout || 0), 0);
-        this.stats[2].value = '₹' + totalEarned.toFixed(0);
+    this.loadDashboard();
+  }
+
+  loadDashboard(): void {
+    this.loading = true;
+    forkJoin({
+      analytics: this.api.getOwnerAnalytics(),
+      listings: this.api.getMyListings(0, 10)
+    }).subscribe({
+      next: ({ analytics, listings }) => {
+        this.stats[0].value = String(analytics.totalVehicles);
+        this.stats[1].value = String(analytics.totalBookings);
+        this.stats[2].value = '₹' + Number(analytics.totalRevenue ?? 0).toFixed(0);
+        this.stats[3].value = analytics.averageRating > 0
+          ? analytics.averageRating.toFixed(1)
+          : 'New';
+        this.pendingBookings = listings.content.filter(b => b.status === 'PENDING');
         this.loading = false;
       },
-      error: () => { this.loading = false; }
+      error: () => {
+        this.loading = false;
+      }
     });
   }
 
   confirm(id: number): void {
-    this.api.confirmBooking(id).subscribe(() => {
-      this.pendingBookings = this.pendingBookings.filter(b => b.id !== id);
+    this.api.confirmBooking(id).subscribe({
+      next: () => {
+        this.toast.show('Booking confirmed.', 'success');
+        this.loadDashboard();
+      }
     });
   }
 
   reject(id: number): void {
     if (!confirm('Reject this booking?')) return;
-    this.api.cancelBooking(id, 'Rejected by owner').subscribe(() => {
-      this.pendingBookings = this.pendingBookings.filter(b => b.id !== id);
+    this.api.cancelBooking(id, 'Rejected by owner').subscribe({
+      next: () => {
+        this.toast.show('Booking rejected.', 'info');
+        this.loadDashboard();
+      }
     });
   }
 }

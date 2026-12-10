@@ -307,6 +307,7 @@ public class BookingService {
                 .platformFee(b.getPlatformFee())
                 .securityDeposit(b.getSecurityDeposit())
                 .totalAmount(b.getTotalAmount())
+                .ownerPayout(b.getOwnerPayout())
                 .pickupLocation(b.getPickupLocation())
                 .surgePriceApplied(surgeApplied)
                 .hasReviewed(hasReviewed)
