@@ -1,9 +1,11 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApiService } from '../../../core/services/api.service';
-import { Vehicle, VehicleType } from '../../../core/models/models';
+import { ToastService } from '../../../core/services/toast.service';
+import { Vehicle } from '../../../core/models/models';
 
 @Component({
   selector: 'app-search',
@@ -30,8 +32,20 @@ import { Vehicle, VehicleType } from '../../../core/models/models';
             <div class="filter-group price-range">
               <label>Price: ₹{{ minPrice }}–₹{{ maxPrice }}/hr</label>
               <div class="range-inputs">
-                <input type="range" [(ngModel)]="minPrice" min="0" max="500" step="50" (change)="search()" />
-                <input type="range" [(ngModel)]="maxPrice" min="100" max="2000" step="100" (change)="search()" />
+                <input type="range" [(ngModel)]="minPrice" min="0" max="500" step="50" (change)="applyFilters()" />
+                <input type="range" [(ngModel)]="maxPrice" min="100" max="2000" step="100" (change)="applyFilters()" />
+              </div>
+            </div>
+
+            <div class="filter-group">
+              <label>Location</label>
+              <div class="type-chips">
+                <button type="button" class="chip" [class.active]="nearbyMode" (click)="searchNearby()" [disabled]="locating">
+                  {{ locating ? '⏳ Locating...' : '📍 Near Me (' + nearbyRadius + ' km)' }}
+                </button>
+                <button *ngIf="nearbyMode" type="button" class="chip" (click)="exitNearbyMode()">
+                  Show All
+                </button>
               </div>
             </div>
           </div>
@@ -42,7 +56,7 @@ import { Vehicle, VehicleType } from '../../../core/models/models';
       <div class="container results-container">
         <div class="results-header flex-between">
           <h2>{{ totalResults }} vehicles available</h2>
-          <span class="sort-label">Sorted by rating</span>
+          <span class="sort-label">{{ nearbyMode ? 'Sorted by distance' : 'Sorted by rating' }}</span>
         </div>
 
         <div class="vehicles-grid" *ngIf="!loading">
@@ -182,8 +196,14 @@ import { Vehicle, VehicleType } from '../../../core/models/models';
   `]
 })
 export class SearchComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+
   vehicles: Vehicle[] = [];
+  allNearbyVehicles: Vehicle[] = [];
   loading = true;
+  locating = false;
+  nearbyMode = false;
+  nearbyRadius = 15;
   totalResults = 0;
   totalPages = 1;
   currentPage = 0;
@@ -200,9 +220,32 @@ export class SearchComponent implements OnInit {
     { value: 'EV', label: 'EV', icon: '⚡' }
   ];
 
-  constructor(private api: ApiService) {}
+  private readonly validTypes = new Set(['BIKE', 'SCOOTER', 'CAR', 'SUV', 'EV']);
 
-  ngOnInit(): void { this.search(); }
+  constructor(
+    private api: ApiService,
+    private route: ActivatedRoute,
+    private toast: ToastService
+  ) {}
+
+  ngOnInit(): void {
+    this.route.queryParams
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(params => {
+        const rawType = typeof params['type'] === 'string' ? params['type'].toUpperCase() : null;
+        this.selectedType = rawType && this.validTypes.has(rawType) ? rawType : null;
+        this.currentPage = 0;
+        this.applyFilters();
+      });
+  }
+
+  applyFilters(): void {
+    if (this.nearbyMode) {
+      this.filterNearbyResults();
+    } else {
+      this.search();
+    }
+  }
 
   search(): void {
     this.loading = true;
@@ -223,10 +266,64 @@ export class SearchComponent implements OnInit {
     });
   }
 
+  searchNearby(): void {
+    if (!('geolocation' in navigator)) {
+      this.toast.show('Geolocation is not supported by your browser.', 'error');
+      return;
+    }
+
+    this.locating = true;
+    this.loading = true;
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        this.api.getNearbyVehicles(pos.coords.latitude, pos.coords.longitude, this.nearbyRadius).subscribe({
+          next: list => {
+            this.locating = false;
+            this.nearbyMode = true;
+            this.allNearbyVehicles = list;
+            this.filterNearbyResults();
+            this.loading = false;
+          },
+          error: () => {
+            this.locating = false;
+            this.loading = false;
+          }
+        });
+      },
+      () => {
+        this.locating = false;
+        this.loading = false;
+        this.toast.show('Location access denied. Showing all matching vehicles.', 'info');
+        this.search();
+      },
+      { timeout: 8000 }
+    );
+  }
+
+  private filterNearbyResults(): void {
+    const filtered = this.allNearbyVehicles.filter(v => {
+      const matchesType = !this.selectedType || v.vehicleType === this.selectedType;
+      const matchesMin = !this.minPrice || v.basePricePerHour >= this.minPrice;
+      const matchesMax = !this.maxPrice || v.basePricePerHour <= this.maxPrice;
+      return matchesType && matchesMin && matchesMax;
+    });
+    this.vehicles = filtered;
+    this.totalResults = filtered.length;
+    this.totalPages = 1;
+    this.currentPage = 0;
+  }
+
+  exitNearbyMode(): void {
+    this.nearbyMode = false;
+    this.allNearbyVehicles = [];
+    this.currentPage = 0;
+    this.search();
+  }
+
   setType(type: string | null): void {
     this.selectedType = type;
     this.currentPage = 0;
-    this.search();
+    this.applyFilters();
   }
 
   goPage(page: number): void { this.currentPage = page; this.search(); }
@@ -235,6 +332,8 @@ export class SearchComponent implements OnInit {
     this.selectedType = null;
     this.minPrice = 0;
     this.maxPrice = 2000;
+    this.nearbyMode = false;
+    this.allNearbyVehicles = [];
     this.currentPage = 0;
     this.search();
   }

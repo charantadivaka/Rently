@@ -1,12 +1,15 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { GoogleMap, MapMarker } from '@angular/google-maps';
-import { Subscription, interval, timer, map, takeWhile } from 'rxjs';
+import { interval, timer, map, takeWhile } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { WebSocketService } from '../../../core/services/websocket.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { ToastService } from '../../../core/services/toast.service';
 import { Booking } from '../../../core/models/models';
+import { environment } from '../../../../environments/environment';
 
 @Component({
   selector: 'app-active-ride',
@@ -29,8 +32,8 @@ import { Booking } from '../../../core/models/models';
       </div>
 
       <div class="container ride-content">
-        <!-- Map Placeholder -->
-        <div class="map-container card" *ngIf="mapOptions">
+        <!-- Interactive Map (when Google Maps SDK is loaded) -->
+        <div class="map-container card" *ngIf="mapsReady && mapOptions">
           <google-map
             height="350px"
             width="100%"
@@ -43,6 +46,24 @@ import { Booking } from '../../../core/models/models';
             ></map-marker>
           </google-map>
           <div class="map-overlay" *ngIf="speed > 0">{{ speed }} km/h</div>
+        </div>
+
+        <!-- Fallback Live GPS Telemetry Card (when Maps key/SDK unavailable) -->
+        <div class="map-container card" *ngIf="!mapsReady">
+          <div class="map-placeholder">
+            <div class="map-pin-pulse">📍</div>
+            <strong>Live GPS Tracking Active</strong>
+            <div class="coordinates">
+              <span>{{ markerPosition.lat.toFixed(5) }}, {{ markerPosition.lng.toFixed(5) }}</span>
+              <span class="speed-badge" *ngIf="speed > 0">{{ speed }} km/h</span>
+            </div>
+            <small *ngIf="gpsStatusMessage">{{ gpsStatusMessage }}</small>
+            <a [href]="'https://maps.google.com/?q=' + markerPosition.lat + ',' + markerPosition.lng"
+               target="_blank" rel="noopener noreferrer"
+               class="btn btn-ghost btn-sm">
+              🗺️ Open in Google Maps
+            </a>
+          </div>
         </div>
 
         <!-- Ride Info Card -->
@@ -79,9 +100,9 @@ import { Booking } from '../../../core/models/models';
       </div>
 
       <!-- SOS Button -->
-      <button class="sos-btn" (click)="triggerSos()" *ngIf="!sosTriggered" title="Emergency SOS">
+      <button class="sos-btn" (click)="triggerSos()" [disabled]="sendingSos" *ngIf="!sosTriggered" title="Emergency SOS">
         <span>🆘</span>
-        <span>SOS</span>
+        <span>{{ sendingSos ? '...' : 'SOS' }}</span>
       </button>
 
       <div class="sos-active" *ngIf="sosTriggered">
@@ -106,12 +127,17 @@ import { Booking } from '../../../core/models/models';
 
     .ride-content { display: flex; flex-direction: column; gap: 20px; max-width: 640px; margin: 0 auto 120px; }
 
-    .map-container { padding: 0; overflow: hidden; }
+    .map-container { padding: 0; overflow: hidden; position: relative; }
+    .map-overlay {
+      position: absolute; top: 12px; right: 12px;
+      background: rgba(0,0,0,0.75); color: #fff; padding: 4px 10px;
+      border-radius: var(--radius-full); font-size: 0.8rem; font-weight: 700;
+    }
     .map-placeholder {
       height: 300px; display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 12px;
       background: linear-gradient(135deg, var(--bg-elevated), var(--bg-card));
-      color: var(--text-secondary);
+      color: var(--text-secondary); padding: 20px; text-align: center;
     }
     .map-pin-pulse { font-size: 3rem; animation: pulse-glow 2s infinite; }
     .coordinates {
@@ -146,48 +172,89 @@ import { Booking } from '../../../core/models/models';
     .sos-pulse { font-weight: 700; font-size: 1.1rem; color: #fff; animation: pulse-glow 1s infinite; }
   `]
 })
-export class ActiveRideComponent implements OnInit, OnDestroy {
+export class ActiveRideComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+
   bookingId!: number;
   booking: Booking | null = null;
   speed = 0;
   timeLeft = '--:--';
   sosTriggered = false;
+  sendingSos = false;
+  mapsReady = false;
+  gpsStatusMessage = '';
 
-  private subs: Subscription[] = [];
-  private gpsInterval: any;
-  private timerSub: Subscription | null = null;
-
-  // Map properties
   mapOptions: google.maps.MapOptions | null = null;
-  mapCenter: google.maps.LatLngLiteral = { lat: 20.5937, lng: 78.9629 }; // Default to India
-  markerPosition: google.maps.LatLngLiteral = this.mapCenter;
+  mapCenter: google.maps.LatLngLiteral = { lat: 20.5937, lng: 78.9629 };
+  markerPosition: google.maps.LatLngLiteral = { ...this.mapCenter };
   markerOptions: google.maps.MarkerOptions = { icon: 'assets/marker-bike.svg' };
 
   constructor(
     private route: ActivatedRoute,
     private api: ApiService,
     private ws: WebSocketService,
-    private auth: AuthService
+    private auth: AuthService,
+    private toast: ToastService
   ) {}
 
   ngOnInit(): void {
     this.bookingId = Number(this.route.snapshot.params['id']);
 
-    // Fetch the specific booking directly
-    this.api.getBookingById(this.bookingId).subscribe(booking => {
-      this.booking = booking;
-      this.startTimer();
-      this.initializeMap();
-    });
+    if (this.auth.token) {
+      this.ws.connect(this.auth.token);
+    }
 
-    // Start GPS ping every 10 seconds
+    this.loadGoogleMapsIfConfigured();
+
+    this.api.getBookingById(this.bookingId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(booking => {
+        this.booking = booking;
+        this.startTimer();
+      });
+
     this.startGpsTracking();
 
-    // Subscribe to SOS updates via WebSocket
-    const sosSub = this.ws.subscribeToSos(this.bookingId).subscribe(event => {
-      if (event.status === 'RESOLVED') this.sosTriggered = false;
-    });
-    this.subs.push(sosSub);
+    this.ws.subscribeToSos(this.bookingId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(event => {
+        if (event.status === 'RESOLVED') {
+          this.sosTriggered = false;
+        }
+      });
+  }
+
+  private loadGoogleMapsIfConfigured(): void {
+    if ((window as any).google?.maps) {
+      this.mapsReady = true;
+      this.initializeMap();
+      return;
+    }
+
+    const key = environment.googleMapsKey;
+    if (!key || key === 'YOUR_GOOGLE_MAPS_API_KEY') {
+      return;
+    }
+
+    const existingScript = document.querySelector('script[data-rently-gmaps="true"]');
+    if (existingScript) {
+      existingScript.addEventListener('load', () => {
+        this.mapsReady = Boolean((window as any).google?.maps);
+        if (this.mapsReady) this.initializeMap();
+      });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}`;
+    script.async = true;
+    script.defer = true;
+    script.setAttribute('data-rently-gmaps', 'true');
+    script.onload = () => {
+      this.mapsReady = Boolean((window as any).google?.maps);
+      if (this.mapsReady) this.initializeMap();
+    };
+    document.head.appendChild(script);
   }
 
   initializeMap(): void {
@@ -196,68 +263,106 @@ export class ActiveRideComponent implements OnInit, OnDestroy {
       zoom: 15,
       disableDefaultUI: true,
       mapTypeId: 'roadmap',
-      // Basic map styling
       styles: [
         { elementType: 'geometry', stylers: [{ color: '#242f3e' }] },
         { elementType: 'labels.text.stroke', stylers: [{ color: '#242f3e' }] },
-        { elementType: 'labels.text.fill', stylers: [{ color: '#746855' }] },
+        { elementType: 'labels.text.fill', stylers: [{ color: '#746855' }] }
       ]
     };
   }
 
   startGpsTracking(): void {
-    if ('geolocation' in navigator) {
-      this.gpsInterval = setInterval(() => {
-        navigator.geolocation.getCurrentPosition(pos => {
+    if (!('geolocation' in navigator)) {
+      this.gpsStatusMessage = 'Browser geolocation unavailable. Using fallback coordinates.';
+      return;
+    }
+
+    const pollPosition = () => {
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          this.gpsStatusMessage = '';
           const newPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
           this.mapCenter = newPos;
           this.markerPosition = newPos;
-          this.speed = Math.round((pos.coords.speed || 0) * 3.6); // m/s to km/h
-
-          // Send via WebSocket
+          this.speed = Math.round((pos.coords.speed || 0) * 3.6);
           this.ws.sendGpsPing(this.bookingId, newPos.lat, newPos.lng);
-        });
-      }, 10000);
-    }
+        },
+        () => {
+          this.gpsStatusMessage = 'Waiting for GPS permission or signal...';
+        },
+        { timeout: 8000, enableHighAccuracy: true }
+      );
+    };
+
+    pollPosition();
+    interval(10000)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => pollPosition());
   }
 
   startTimer(): void {
-    if (this.timerSub) this.timerSub.unsubscribe();
+    if (!this.booking) return;
+    const endTime = new Date(this.booking.endTime).getTime();
 
-    const endTime = new Date(this.booking!.endTime).getTime();
-
-    this.timerSub = timer(0, 1000).pipe(
-      map(() => endTime - Date.now()),
-      takeWhile(diff => diff >= 0, true) // `true` includes the last value (0 or negative)
-    ).subscribe(diff => {
-      if (diff <= 0) {
-        this.timeLeft = '00:00';
-      } else {
-        const h = Math.floor(diff / 3600000);
-        const m = Math.floor((diff % 3600000) / 60000);
-        this.timeLeft = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-      }
-    });
-    this.subs.push(this.timerSub);
+    timer(0, 1000)
+      .pipe(
+        map(() => endTime - Date.now()),
+        takeWhile(diff => diff >= 0, true),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(diff => {
+        if (diff <= 0) {
+          this.timeLeft = '00:00';
+        } else {
+          const h = Math.floor(diff / 3600000);
+          const m = Math.floor((diff % 3600000) / 60000);
+          this.timeLeft = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+        }
+      });
   }
 
   triggerSos(): void {
-    if (!confirm('🆘 Are you sure you want to trigger SOS? This will alert the vehicle owner and your emergency contact.')) return;
+    if (!confirm('🆘 Are you sure you want to trigger SOS? This will alert the vehicle owner and your emergency contact.')) {
+      return;
+    }
 
-    navigator.geolocation.getCurrentPosition(pos => {
+    this.sendingSos = true;
+
+    const dispatchSos = (lat: number, lng: number, note: string) => {
       this.api.triggerSos({
         bookingId: this.bookingId,
-        lat: pos.coords.latitude,
-        lng: pos.coords.longitude,
-        description: 'SOS triggered from Rently app'
-      }).subscribe(() => {
-        this.sosTriggered = true;
+        lat,
+        lng,
+        description: note
+      }).subscribe({
+        next: () => {
+          this.sendingSos = false;
+          this.sosTriggered = true;
+          this.toast.show('SOS alert dispatched to owner and emergency contacts.', 'error');
+        },
+        error: () => {
+          this.sendingSos = false;
+        }
       });
-    });
-  }
+    };
 
-  ngOnDestroy(): void {
-    this.subs.forEach(s => s.unsubscribe());
-    if (this.gpsInterval) clearInterval(this.gpsInterval);
+    if (!('geolocation' in navigator)) {
+      dispatchSos(
+        this.markerPosition.lat,
+        this.markerPosition.lng,
+        'SOS triggered from Rently app (geolocation unsupported — last known coordinates)'
+      );
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      pos => dispatchSos(pos.coords.latitude, pos.coords.longitude, 'SOS triggered from Rently app'),
+      () => dispatchSos(
+        this.markerPosition.lat,
+        this.markerPosition.lng,
+        'SOS triggered from Rently app (GPS unavailable — last known coordinates)'
+      ),
+      { timeout: 6000, enableHighAccuracy: true }
+    );
   }
 }

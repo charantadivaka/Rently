@@ -1,4 +1,5 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterOutlet, RouterLink, RouterLinkActive, Router, NavigationEnd } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { AuthService } from './core/services/auth.service';
@@ -213,6 +214,8 @@ import { ToastComponent } from './shared/components/toast/toast.component';
   `]
 })
 export class AppComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+
   currentUser: User | null = null;
   mobileMenuOpen = false;
 
@@ -225,20 +228,24 @@ export class AppComponent implements OnInit {
     private ws: WebSocketService,
     private router: Router
   ) {
-    this.router.events.subscribe(event => {
-      if (event instanceof NavigationEnd) {
-        this.isAuthPage = event.urlAfterRedirects.startsWith('/auth');
-      }
-    });
+    this.router.events
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(event => {
+        if (event instanceof NavigationEnd) {
+          this.isAuthPage = event.urlAfterRedirects.startsWith('/auth');
+        }
+      });
   }
 
   ngOnInit(): void {
-    this.auth.currentUser$.subscribe(user => {
-      this.currentUser = user;
-      if (user && this.auth.token) {
-        this.ws.connect(this.auth.token);
-      }
-    });
+    this.auth.currentUser$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(user => {
+        this.currentUser = user;
+        if (user && this.auth.token) {
+          this.ws.connect(this.auth.token);
+        }
+      });
   }
 
   toggleMobileMenu(): void {

@@ -167,7 +167,7 @@ import { CommonModule } from '@angular/common';
             <a routerLink="/auth/register">Register</a>
             <a routerLink="/auth/login">Login</a>
           </div>
-          <p class="footer-copy">© 2024 Rently. All rights reserved.</p>
+          <p class="footer-copy">© {{ currentYear }} Rently. All rights reserved.</p>
         </div>
       </footer>
     </div>
@@ -388,6 +388,8 @@ import { CommonModule } from '@angular/common';
   `]
 })
 export class HomeComponent {
+  readonly currentYear = new Date().getFullYear();
+
   stats = [
     { num: '5,000+', desc: 'Active Vehicles' },
     { num: '12,000+', desc: 'Happy Renters' },

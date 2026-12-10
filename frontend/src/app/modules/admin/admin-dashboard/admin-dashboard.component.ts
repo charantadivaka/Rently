@@ -1,7 +1,11 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, forkJoin, of } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import { ToastService } from '../../../core/services/toast.service';
+import { DisputeResponse, SosEvent } from '../../../core/models/models';
 
 interface AdminStats {
   totalUsers: number;
@@ -12,7 +16,21 @@ interface AdminStats {
   totalRevenue: number;
   activeSos: number;
   disputesOpen: number;
+  pendingKyc?: number;
 }
+
+interface PendingKycItem {
+  id: number;
+  userId: number;
+  userName: string;
+  userEmail: string;
+  docType: string;
+  docUrl: string;
+  status: string;
+  createdAt: string;
+}
+
+type AdminTab = 'kyc' | 'disputes' | 'sos';
 
 @Component({
   selector: 'app-admin-dashboard',
@@ -25,10 +43,17 @@ interface AdminStats {
         <div class="page-header animate-fade-up">
           <div>
             <h1>⚡ Admin Dashboard</h1>
-            <p class="subtitle">Platform overview and management</p>
+            <p class="subtitle">Platform overview, KYC review, disputes, and live SOS response</p>
           </div>
-          <div class="admin-badge">ADMIN</div>
+          <div class="header-actions">
+            <button class="btn btn-ghost btn-sm" (click)="loadAll()" [disabled]="loading">
+              {{ loading ? 'Refreshing...' : '↻ Refresh' }}
+            </button>
+            <div class="admin-badge">ADMIN</div>
+          </div>
         </div>
+
+        <div class="error-banner" *ngIf="loadError">{{ loadError }}</div>
 
         <!-- KPI Grid -->
         <div class="kpi-grid animate-fade-up">
@@ -43,10 +68,11 @@ interface AdminStats {
         <div class="sos-alert animate-fade-up" *ngIf="stats && stats.activeSos > 0">
           <div class="sos-alert-inner">
             <span>🆘</span>
-            <div>
+            <div style="flex:1">
               <strong>{{ stats.activeSos }} Active SOS Event{{ stats.activeSos > 1 ? 's' : '' }}</strong>
-              <p>Immediate attention required. Check tracking module.</p>
+              <p>Immediate attention required. Review coordinates and dispatch assistance below.</p>
             </div>
+            <button class="btn btn-accent btn-sm" (click)="activeTab = 'sos'">View SOS Events</button>
           </div>
         </div>
 
@@ -55,78 +81,149 @@ interface AdminStats {
 
           <!-- Users Section -->
           <div class="admin-section card animate-fade-up">
-            <h3>👥 User Management</h3>
+            <h3>👥 User & KYC Management</h3>
             <div class="section-stats">
               <div class="mini-stat">
-                <span class="mini-value">{{ stats?.totalUsers ?? '...' }}</span>
+                <span class="mini-value">{{ stats?.totalUsers ?? '—' }}</span>
                 <span class="mini-label">Total</span>
               </div>
               <div class="mini-stat">
-                <span class="mini-value">{{ stats?.totalOwners ?? '...' }}</span>
+                <span class="mini-value">{{ stats?.totalOwners ?? '—' }}</span>
                 <span class="mini-label">Owners</span>
               </div>
               <div class="mini-stat">
-                <span class="mini-value">{{ stats?.totalRenters ?? '...' }}</span>
+                <span class="mini-value">{{ stats?.totalRenters ?? '—' }}</span>
                 <span class="mini-label">Renters</span>
               </div>
             </div>
             <div class="section-actions">
-              <button class="btn btn-ghost btn-sm">View Users</button>
-              <button class="btn btn-ghost btn-sm">Pending KYC</button>
+              <button class="btn btn-primary btn-sm" (click)="activeTab = 'kyc'">
+                🪪 Pending KYC ({{ pendingKyc.length }})
+              </button>
             </div>
           </div>
 
           <!-- Bookings Section -->
           <div class="admin-section card animate-fade-up">
-            <h3>📋 Bookings</h3>
+            <h3>📋 Bookings & Disputes</h3>
             <div class="section-stats">
               <div class="mini-stat">
-                <span class="mini-value">{{ stats?.totalBookings ?? '...' }}</span>
+                <span class="mini-value">{{ stats?.totalBookings ?? '—' }}</span>
                 <span class="mini-label">Total</span>
               </div>
               <div class="mini-stat">
-                <span class="mini-value success">{{ stats?.activeBookings ?? '...' }}</span>
+                <span class="mini-value success">{{ stats?.activeBookings ?? '—' }}</span>
                 <span class="mini-label">Active</span>
               </div>
               <div class="mini-stat">
-                <span class="mini-value danger">{{ stats?.disputesOpen ?? '...' }}</span>
+                <span class="mini-value danger">{{ stats?.disputesOpen ?? '—' }}</span>
                 <span class="mini-label">Disputes</span>
               </div>
             </div>
             <div class="section-actions">
-              <button class="btn btn-ghost btn-sm">All Bookings</button>
-              <button class="btn btn-accent btn-sm" *ngIf="(stats?.disputesOpen ?? 0) > 0">
-                ⚠️ Open Disputes
+              <button class="btn btn-ghost btn-sm" (click)="activeTab = 'disputes'">
+                ⚠️ Open Disputes ({{ pendingDisputes.length }})
               </button>
             </div>
           </div>
 
           <!-- Revenue Section -->
           <div class="admin-section card animate-fade-up">
-            <h3>💰 Revenue</h3>
+            <h3>💰 Platform Revenue</h3>
             <div class="revenue-highlight">
-              <span class="revenue-val">₹{{ stats?.totalRevenue | number:'1.0-0' }}</span>
-              <small>Total Platform Earnings</small>
+              <span class="revenue-val">₹{{ (stats?.totalRevenue ?? 0) | number:'1.0-0' }}</span>
+              <small>Total Platform Fee Earnings</small>
             </div>
             <div class="section-actions">
-              <button class="btn btn-ghost btn-sm">Payout Queue</button>
-              <button class="btn btn-ghost btn-sm">Analytics</button>
+              <button class="btn btn-ghost btn-sm" (click)="activeTab = 'sos'">
+                🆘 Active SOS ({{ activeSosEvents.length }})
+              </button>
             </div>
           </div>
 
         </div>
 
-        <!-- Recent Activity Feed -->
-        <div class="activity-section card animate-fade-up">
-          <h3>📡 Recent Activity</h3>
-          <div class="activity-list">
-            <div *ngFor="let a of activityFeed" class="activity-row">
-              <span class="activity-icon">{{ a.icon }}</span>
-              <div class="activity-info">
-                <p>{{ a.message }}</p>
-                <small>{{ a.time }}</small>
+        <!-- Management Queue Tabs -->
+        <div class="queue-section card animate-fade-up">
+          <div class="queue-tabs">
+            <button class="tab-btn" [class.active]="activeTab === 'kyc'" (click)="activeTab = 'kyc'">
+              🪪 Pending KYC ({{ pendingKyc.length }})
+            </button>
+            <button class="tab-btn" [class.active]="activeTab === 'disputes'" (click)="activeTab = 'disputes'">
+              ⚠️ Open Disputes ({{ pendingDisputes.length }})
+            </button>
+            <button class="tab-btn" [class.active]="activeTab === 'sos'" (click)="activeTab = 'sos'">
+              🆘 Active SOS ({{ activeSosEvents.length }})
+            </button>
+          </div>
+
+          <!-- KYC Queue -->
+          <div *ngIf="activeTab === 'kyc'" class="queue-list">
+            <div *ngIf="pendingKyc.length === 0" class="empty-queue">
+              ✅ No pending KYC verification requests.
+            </div>
+            <div *ngFor="let kyc of pendingKyc" class="queue-row">
+              <div class="queue-info">
+                <strong>{{ kyc.userName }} ({{ kyc.userEmail }})</strong>
+                <p>Document: <span class="badge">{{ kyc.docType }}</span> · Submitted {{ kyc.createdAt | date:'MMM d, h:mm a' }}</p>
               </div>
-              <span class="activity-badge" [class]="a.type">{{ a.type }}</span>
+              <div class="queue-actions">
+                <button class="btn btn-primary btn-sm"
+                        [disabled]="busyId === kyc.id"
+                        (click)="reviewKyc(kyc.id, true)">
+                  ✅ Approve
+                </button>
+                <button class="btn btn-ghost btn-sm danger-btn"
+                        [disabled]="busyId === kyc.id"
+                        (click)="reviewKyc(kyc.id, false)">
+                  ✕ Reject
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Disputes Queue -->
+          <div *ngIf="activeTab === 'disputes'" class="queue-list">
+            <div *ngIf="pendingDisputes.length === 0" class="empty-queue">
+              ✅ No open disputes requiring action.
+            </div>
+            <div *ngFor="let d of pendingDisputes" class="queue-row">
+              <div class="queue-info">
+                <strong>{{ d.booking.bookingCode }} · {{ d.reason }}</strong>
+                <p>Raised by {{ d.raisedBy.name }} ({{ d.raisedBy.email }}) — {{ d.description }}</p>
+              </div>
+              <div class="queue-actions">
+                <button class="btn btn-primary btn-sm"
+                        [disabled]="busyId === d.id"
+                        (click)="resolveDispute(d.id)">
+                  ✅ Resolve
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- SOS Queue -->
+          <div *ngIf="activeTab === 'sos'" class="queue-list">
+            <div *ngIf="activeSosEvents.length === 0" class="empty-queue">
+              🟢 No active SOS emergencies.
+            </div>
+            <div *ngFor="let s of activeSosEvents" class="queue-row sos-row">
+              <div class="queue-info">
+                <strong>🆘 Booking #{{ s.bookingId }} · Triggered by {{ s.triggeredBy }}</strong>
+                <p>Coords: {{ s.lat }}, {{ s.lng }}</p>
+              </div>
+              <div class="queue-actions">
+                <a [href]="'https://maps.google.com/?q=' + s.lat + ',' + s.lng"
+                   target="_blank" rel="noopener noreferrer"
+                   class="btn btn-ghost btn-sm">
+                  🗺️ Map
+                </a>
+                <button class="btn btn-accent btn-sm"
+                        [disabled]="busyId === s.id"
+                        (click)="resolveSos(s.id)">
+                  ✅ Mark Resolved
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -143,13 +240,18 @@ interface AdminStats {
     }
     .page-header h1 { font-size: clamp(1.5rem, 3vw, 2rem); margin-bottom: 6px; }
     .subtitle { color: var(--text-secondary); }
+    .header-actions { display: flex; align-items: center; gap: 12px; }
     .admin-badge {
       background: linear-gradient(135deg, var(--accent), #FF1744);
       color: #fff; padding: 6px 16px; border-radius: var(--radius-full);
       font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em;
     }
 
-    /* KPI Grid */
+    .error-banner {
+      background: rgba(231,76,60,0.12); border: 1px solid rgba(231,76,60,0.4);
+      color: var(--danger); border-radius: var(--radius-md); padding: 14px 18px; margin-bottom: 24px;
+    }
+
     .kpi-grid {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
       gap: 16px; margin-bottom: 32px;
@@ -160,18 +262,16 @@ interface AdminStats {
     .kpi-value.danger { color: var(--danger); }
     .kpi-label { font-size: 0.75rem; color: var(--text-secondary); }
 
-    /* SOS Alert */
     .sos-alert {
       background: linear-gradient(135deg, rgba(231,76,60,0.15), rgba(255,23,68,0.1));
       border: 1px solid rgba(231,76,60,0.4); border-radius: var(--radius-lg);
       padding: 20px 24px; margin-bottom: 32px; animation: pulse-glow 1.5s infinite;
     }
-    .sos-alert-inner { display: flex; align-items: center; gap: 16px; }
+    .sos-alert-inner { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
     .sos-alert-inner > span { font-size: 2.5rem; }
     .sos-alert-inner strong { font-size: 1rem; color: var(--danger); display: block; }
     .sos-alert-inner p { font-size: 0.875rem; color: var(--text-secondary); margin-top: 2px; }
 
-    /* Admin Sections */
     .admin-sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; margin-bottom: 32px; }
     .admin-section { padding: 24px; }
     .admin-section h3 { font-size: 0.95rem; margin-bottom: 16px; }
@@ -187,68 +287,142 @@ interface AdminStats {
     .revenue-val { font-size: 2.2rem; font-weight: 800; color: var(--success); display: block; margin-bottom: 4px; }
     .revenue-highlight small { font-size: 0.8rem; color: var(--text-secondary); }
 
-    /* Activity Feed */
-    .activity-section { padding: 24px; }
-    .activity-section h3 { font-size: 0.95rem; margin-bottom: 20px; }
-    .activity-list { display: flex; flex-direction: column; gap: 12px; }
-    .activity-row {
-      display: flex; align-items: center; gap: 14px;
-      padding: 12px; border-radius: var(--radius-md); background: var(--bg-elevated);
+    .queue-section { padding: 24px; }
+    .queue-tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+    .tab-btn {
+      padding: 8px 16px; border-radius: var(--radius-full);
+      background: var(--bg-elevated); border: 1px solid var(--glass-border);
+      color: var(--text-secondary); font-size: 0.85rem; cursor: pointer;
     }
-    .activity-icon { font-size: 1.4rem; flex-shrink: 0; }
-    .activity-info { flex: 1; }
-    .activity-info p { font-size: 0.875rem; margin-bottom: 2px; }
-    .activity-info small { font-size: 0.75rem; color: var(--text-muted); }
-    .activity-badge {
-      font-size: 0.7rem; font-weight: 600; padding: 3px 10px;
-      border-radius: var(--radius-full); text-transform: uppercase;
+    .tab-btn.active, .tab-btn:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .queue-list { display: flex; flex-direction: column; gap: 12px; }
+    .queue-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      padding: 14px 16px; border-radius: var(--radius-md); background: var(--bg-elevated);
     }
-    .activity-badge.booking { background: rgba(52,152,219,0.2); color: var(--info); }
-    .activity-badge.sos { background: rgba(231,76,60,0.2); color: var(--danger); }
-    .activity-badge.kyc { background: rgba(46,204,113,0.2); color: var(--success); }
-    .activity-badge.dispute { background: rgba(255,107,107,0.2); color: var(--accent); }
+    .sos-row { border: 1px solid rgba(231,76,60,0.4); }
+    .queue-info strong { display: block; font-size: 0.92rem; margin-bottom: 4px; }
+    .queue-info p { font-size: 0.82rem; color: var(--text-secondary); margin: 0; }
+    .queue-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .empty-queue { padding: 28px; text-align: center; color: var(--text-secondary); }
+    .danger-btn:hover { color: var(--danger); border-color: var(--danger); }
   `]
 })
 export class AdminDashboardComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+
   stats: AdminStats | null = null;
+  pendingKyc: PendingKycItem[] = [];
+  pendingDisputes: DisputeResponse[] = [];
+  activeSosEvents: SosEvent[] = [];
+  activeTab: AdminTab = 'kyc';
+  loading = true;
+  loadError = '';
+  busyId: number | null = null;
 
   kpis = [
-    { icon: '👥', value: '...', label: 'Total Users', danger: false },
-    { icon: '📋', value: '...', label: 'Total Bookings', danger: false },
-    { icon: '🟢', value: '...', label: 'Active Rides', danger: false },
-    { icon: '💰', value: '...', label: 'Revenue (₹)', danger: false },
-    { icon: '🆘', value: '...', label: 'Active SOS', danger: true },
-    { icon: '⚠️', value: '...', label: 'Open Disputes', danger: true }
+    { icon: '👥', value: '—', label: 'Total Users', danger: false },
+    { icon: '📋', value: '—', label: 'Total Bookings', danger: false },
+    { icon: '🟢', value: '—', label: 'Active Rides', danger: false },
+    { icon: '💰', value: '₹—', label: 'Revenue (₹)', danger: false },
+    { icon: '🆘', value: '—', label: 'Active SOS', danger: true },
+    { icon: '⚠️', value: '—', label: 'Open Disputes', danger: true }
   ];
 
-  activityFeed = [
-    { icon: '📋', message: 'New booking RNT-A1B2C3 confirmed', time: '2 min ago', type: 'booking' },
-    { icon: '🆘', message: 'SOS triggered by Ravi on booking RNT-X9Y8Z7', time: '15 min ago', type: 'sos' },
-    { icon: '✅', message: 'KYC verified for Priya Sharma', time: '32 min ago', type: 'kyc' },
-    { icon: '⚠️', message: 'Dispute raised for booking RNT-D4E5F6', time: '1 hr ago', type: 'dispute' }
-  ];
-
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, private toast: ToastService) {}
 
   ngOnInit(): void {
-    this.http.get<AdminStats>(`${environment.apiUrl}/admin/stats`).subscribe({
-      next: (stats) => {
-        this.stats = stats;
-        this.kpis[0].value = String(stats.totalUsers);
-        this.kpis[1].value = String(stats.totalBookings);
-        this.kpis[2].value = String(stats.activeBookings);
-        this.kpis[3].value = '₹' + (stats.totalRevenue / 1000).toFixed(1) + 'K';
-        this.kpis[4].value = String(stats.activeSos);
-        this.kpis[5].value = String(stats.disputesOpen);
+    this.loadAll();
+  }
+
+  loadAll(): void {
+    this.loading = true;
+    this.loadError = '';
+
+    forkJoin({
+      stats: this.http.get<AdminStats>(`${environment.apiUrl}/admin/stats`),
+      kyc: this.http.get<PendingKycItem[]>(`${environment.apiUrl}/admin/kyc/pending`).pipe(catchError(() => of([]))),
+      disputes: this.http.get<DisputeResponse[]>(`${environment.apiUrl}/admin/disputes?status=PENDING`).pipe(catchError(() => of([]))),
+      sos: this.http.get<SosEvent[]>(`${environment.apiUrl}/admin/sos/active`).pipe(catchError(() => of([])))
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ stats, kyc, disputes, sos }) => {
+          this.stats = stats;
+          this.pendingKyc = kyc;
+          this.pendingDisputes = disputes;
+          this.activeSosEvents = sos;
+
+          this.kpis[0].value = String(stats.totalUsers);
+          this.kpis[1].value = String(stats.totalBookings);
+          this.kpis[2].value = String(stats.activeBookings);
+          this.kpis[3].value = stats.totalRevenue >= 1000
+            ? '₹' + (stats.totalRevenue / 1000).toFixed(1) + 'K'
+            : '₹' + Number(stats.totalRevenue ?? 0).toFixed(0);
+          this.kpis[4].value = String(stats.activeSos);
+          this.kpis[5].value = String(stats.disputesOpen);
+          this.loading = false;
+        },
+        error: () => {
+          this.loading = false;
+          this.loadError = 'Failed to load live admin telemetry from the server.';
+        }
+      });
+  }
+
+  reviewKyc(id: number, approved: boolean): void {
+    let rejectionReason: string | undefined;
+    if (!approved) {
+      const reason = prompt('Enter reason for rejecting this KYC document:');
+      if (!reason || !reason.trim()) {
+        return;
+      }
+      rejectionReason = reason.trim();
+    }
+
+    this.busyId = id;
+    this.http.put(`${environment.apiUrl}/admin/kyc/${id}/review`, { approved, rejectionReason }).subscribe({
+      next: () => {
+        this.busyId = null;
+        this.toast.show(approved ? 'KYC verified successfully.' : 'KYC rejected.', approved ? 'success' : 'info');
+        this.loadAll();
       },
       error: () => {
-        // Mock data for demo
-        this.kpis[0].value = '1,240';
-        this.kpis[1].value = '3,876';
-        this.kpis[2].value = '42';
-        this.kpis[3].value = '₹4.2L';
-        this.kpis[4].value = '1';
-        this.kpis[5].value = '5';
+        this.busyId = null;
+      }
+    });
+  }
+
+  resolveDispute(id: number): void {
+    const resolution = prompt('Enter admin resolution notes for this dispute:');
+    if (!resolution || !resolution.trim()) {
+      return;
+    }
+
+    this.busyId = id;
+    this.http.put(`${environment.apiUrl}/disputes/${id}/resolve`, { resolution: resolution.trim() }).subscribe({
+      next: () => {
+        this.busyId = null;
+        this.toast.show('Dispute resolved.', 'success');
+        this.loadAll();
+      },
+      error: () => {
+        this.busyId = null;
+      }
+    });
+  }
+
+  resolveSos(sosId: number): void {
+    if (!confirm('Mark this SOS emergency as resolved?')) return;
+    this.busyId = sosId;
+    this.http.put(`${environment.apiUrl}/tracking/sos/${sosId}/resolve`, {}).subscribe({
+      next: () => {
+        this.busyId = null;
+        this.toast.show('SOS event marked resolved.', 'success');
+        this.loadAll();
+      },
+      error: () => {
+        this.busyId = null;
       }
     });
   }
