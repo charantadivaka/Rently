@@ -121,4 +121,23 @@ describe('errorInterceptor', () => {
     assert.equal(logoutCalls, 0);
     assert.equal(toasts[0].message, 'You do not have permission to perform this action.');
   });
+
+  it('formats Spring validation field errors into toast message', async () => {
+    const req = new HttpRequest('POST', '/api/v1/auth/register', {});
+
+    await assert.rejects(() =>
+      invoke(req, () => throwError(() => new HttpErrorResponse({
+        status: 400,
+        statusText: 'Bad Request',
+        error: {
+          message: 'Validation failed',
+          errors: { email: 'must be a well-formed email address', phone: 'is invalid' }
+        }
+      })))
+    );
+
+    assert.equal(toasts[0].type, 'error');
+    assert.match(toasts[0].message, /email: must be a well-formed email address/);
+    assert.match(toasts[0].message, /phone: is invalid/);
+  });
 });

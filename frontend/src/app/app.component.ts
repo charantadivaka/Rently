@@ -28,6 +28,7 @@ import { ToastComponent } from './shared/components/toast/toast.component';
           <a routerLink="/vehicles" routerLinkActive="active" class="nav-link" (click)="closeMobileMenu()">Explore</a>
           <a *ngIf="currentUser" routerLink="/dashboard" routerLinkActive="active" class="nav-link" (click)="closeMobileMenu()">Dashboard</a>
           <a *ngIf="currentUser" routerLink="/chat" routerLinkActive="active" class="nav-link" (click)="closeMobileMenu()">💬 Chat</a>
+          <a *ngIf="currentUser" routerLink="/disputes" routerLinkActive="active" class="nav-link" (click)="closeMobileMenu()">⚖️ Disputes</a>
           <a *ngIf="isOwner" routerLink="/owner/dashboard" routerLinkActive="active" class="nav-link" (click)="closeMobileMenu()">My Vehicles</a>
           <a *ngIf="isAdmin" routerLink="/admin/dashboard" class="nav-link" (click)="closeMobileMenu()">⚡ Admin</a>
           
@@ -41,6 +42,7 @@ import { ToastComponent } from './shared/components/toast/toast.component';
             <ng-container *ngIf="currentUser">
               <a routerLink="/profile" class="nav-link" (click)="closeMobileMenu()">👤 Profile</a>
               <a routerLink="/bookings" class="nav-link" (click)="closeMobileMenu()">📋 My Rentals</a>
+              <a routerLink="/disputes" class="nav-link" (click)="closeMobileMenu()">⚖️ My Disputes</a>
               <a *ngIf="isOwner" routerLink="/owner/list-vehicle" class="nav-link" (click)="closeMobileMenu()">➕ List Vehicle</a>
               <button (click)="logout(); closeMobileMenu()" class="nav-link text-danger w-full text-left bg-transparent border-none">🚪 Logout</button>
             </ng-container>
@@ -65,6 +67,7 @@ import { ToastComponent } from './shared/components/toast/toast.component';
                 <hr class="divider" />
                 <a routerLink="/profile" class="dropdown-item">👤 Profile</a>
                 <a routerLink="/bookings" class="dropdown-item">📋 My Rentals</a>
+                <a routerLink="/disputes" class="dropdown-item">⚖️ My Disputes</a>
                 <a *ngIf="isOwner" routerLink="/owner/list-vehicle" class="dropdown-item">➕ List Vehicle</a>
                 <hr class="divider" />
                 <button (click)="logout()" class="dropdown-item danger">🚪 Logout</button>

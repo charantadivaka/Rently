@@ -26,25 +26,25 @@ import { AuthService } from '../../../core/services/auth.service';
           <div class="form-group">
             <label class="form-label">Full Name</label>
             <input type="text" class="form-input" placeholder="Arun Kumar"
-                   [(ngModel)]="form.name" name="name" required />
+                   [(ngModel)]="form.name" name="name" required minlength="2" maxlength="100" />
           </div>
 
           <div class="form-group">
             <label class="form-label">Email Address</label>
             <input type="email" class="form-input" placeholder="you@example.com"
-                   [(ngModel)]="form.email" name="email" required email />
+                   [(ngModel)]="form.email" name="email" required email maxlength="150" />
           </div>
 
           <div class="form-group">
             <label class="form-label">Phone Number</label>
             <input type="tel" class="form-input" placeholder="+91 9876543210"
-                   [(ngModel)]="form.phone" name="phone" required />
+                   [(ngModel)]="form.phone" name="phone" required minlength="8" maxlength="20" />
           </div>
 
           <div class="form-group">
             <label class="form-label">Password</label>
             <input type="password" class="form-input" placeholder="Min 8 characters"
-                   [(ngModel)]="form.password" name="password" required minlength="8" />
+                   [(ngModel)]="form.password" name="password" required minlength="8" maxlength="100" />
           </div>
 
           <div class="form-group">

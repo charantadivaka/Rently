@@ -26,6 +26,7 @@ public class EncryptionUtil {
     private static final int GCM_IV_LENGTH = 12;
     private static final int GCM_TAG_LENGTH = 128;
     private static final String DEV_FALLBACK_KEY = "changeme_12345678901234567890123";
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     @Autowired(required = false)
     private Environment environment;
@@ -65,7 +66,7 @@ public class EncryptionUtil {
         if (!StringUtils.hasText(plainText)) return plainText;
         try {
             byte[] iv = new byte[GCM_IV_LENGTH];
-            new SecureRandom().nextBytes(iv);
+            SECURE_RANDOM.nextBytes(iv);
 
             SecretKeySpec keySpec = resolveKeySpec();
             GCMParameterSpec gcmParameterSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);

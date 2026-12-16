@@ -41,7 +41,8 @@ import { ToastService } from '../../core/services/toast.service';
                      class="photo-slot"
                      [class.has-photo]="uploadedPhotos[i]"
                      [for]="'photo-' + i">
-                <input [id]="'photo-' + i" type="file" accept="image/*"
+                <input [id]="'photo-' + i" type="file"
+                       accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                        style="display:none"
                        (change)="onPhotoSelected($event, i)" />
                 <div class="slot-content" *ngIf="!uploadedPhotos[i]">

@@ -103,6 +103,11 @@ export const routes: Routes = [
     canActivate: [authGuard, ownerGuard],
     children: [
       {
+        path: '',
+        pathMatch: 'full',
+        redirectTo: 'dashboard'
+      },
+      {
         path: 'dashboard',
         loadComponent: () => import('./modules/owner/owner-dashboard/owner-dashboard.component').then(m => m.OwnerDashboardComponent)
       },
@@ -122,6 +127,11 @@ export const routes: Routes = [
     path: 'admin',
     canActivate: [authGuard, adminGuard],
     children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        redirectTo: 'dashboard'
+      },
       {
         path: 'dashboard',
         loadComponent: () => import('./modules/admin/admin-dashboard/admin-dashboard.component').then(m => m.AdminDashboardComponent)

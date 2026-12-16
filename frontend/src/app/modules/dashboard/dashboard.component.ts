@@ -68,6 +68,11 @@ import { Booking, User } from '../../core/models/models';
               <h4>Manage Bookings</h4>
               <p>Confirm or reject rides</p>
             </a>
+            <a routerLink="/disputes" class="quick-card card">
+              <span>⚖️</span>
+              <h4>Disputes</h4>
+              <p>Track reported ride issues</p>
+            </a>
             <a routerLink="/vehicles" class="quick-card card">
               <span>🗺️</span>
               <h4>Explore</h4>

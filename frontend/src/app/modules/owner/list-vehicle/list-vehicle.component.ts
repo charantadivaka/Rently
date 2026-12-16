@@ -200,7 +200,8 @@ interface VehicleForm {
 
             <div class="photo-upload-area">
               <label class="upload-zone" for="vehicle-photos">
-                <input id="vehicle-photos" type="file" multiple accept="image/*"
+                <input id="vehicle-photos" type="file" multiple
+                       accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                        (change)="onPhotosSelected($event)" style="display:none" />
                 <span class="upload-icon">📸</span>
                 <strong>Click to upload photos</strong>

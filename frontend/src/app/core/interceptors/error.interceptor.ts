@@ -64,10 +64,18 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       }
 
       let errorMsg = 'An unexpected error occurred';
+      const fieldErrors = error.error?.errors;
       if (typeof ErrorEvent !== 'undefined' && error.error instanceof ErrorEvent) {
         errorMsg = `Error: ${error.error.message}`;
       } else if (error.status === 403) {
         errorMsg = 'You do not have permission to perform this action.';
+      } else if (fieldErrors && typeof fieldErrors === 'object' && !Array.isArray(fieldErrors)) {
+        const entries = Object.entries(fieldErrors)
+          .filter(([, msg]) => msg !== null && msg !== undefined && String(msg).trim().length > 0)
+          .map(([field, msg]) => `${field}: ${msg}`);
+        errorMsg = entries.length > 0
+          ? entries.join(' | ')
+          : (error.error?.message || 'Validation failed');
       } else if (error.error && error.error.message) {
         errorMsg = error.error.message;
       } else {

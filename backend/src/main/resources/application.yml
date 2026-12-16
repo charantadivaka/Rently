@@ -75,7 +75,13 @@ app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}
   upload:
-    base-url: ${UPLOAD_BASE_URL:http://localhost:8080/api/uploads}
+    base-url: ${UPLOAD_BASE_URL:/api/uploads}
+
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
 
 # Twilio SMS
 twilio:

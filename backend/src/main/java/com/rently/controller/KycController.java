@@ -6,6 +6,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -55,8 +57,11 @@ public class KycController {
             @PathVariable String filename,
             @AuthenticationPrincipal UserDetails userDetails) {
         Resource resource = kycService.loadKycFile(userId, filename, userDetails.getUsername());
+        String downloadName = resource.getFilename() != null ? resource.getFilename() : filename;
         return ResponseEntity.ok()
-                .contentType(filename.endsWith(".pdf") ? MediaType.APPLICATION_PDF : MediaType.APPLICATION_OCTET_STREAM)
+                .contentType(filename.toLowerCase().endsWith(".pdf") ? MediaType.APPLICATION_PDF : MediaType.APPLICATION_OCTET_STREAM)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(downloadName).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
                 .body(resource);
     }
 }
