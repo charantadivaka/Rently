@@ -1,6 +1,7 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocketService } from './websocket.service';
+import { environment as prodEnv } from '../../../environments/environment.prod';
 
 describe('WebSocketService', () => {
   let ws: WebSocketService;
@@ -62,5 +63,9 @@ describe('WebSocketService', () => {
       { dest: '/app/chat.presence', body: '10' },
       { dest: '/app/tracking.ping', body: JSON.stringify({ bookingId: 5, lat: 12.97, lng: 77.59 }) }
     ]);
+  });
+
+  it('uses an http(s) scheme for production SockJS wsUrl', () => {
+    assert.match(prodEnv.wsUrl, /^https?:\/\//);
   });
 });

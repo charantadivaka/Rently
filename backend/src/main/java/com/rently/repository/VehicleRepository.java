@@ -19,22 +19,25 @@ import java.util.Optional;
 @Repository
 public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT v FROM Vehicle v WHERE v.id = :id")
+    @Query("SELECT v FROM Vehicle v WHERE v.id = :id AND v.deleted = false")
     Optional<Vehicle> findByIdForUpdate(@Param("id") Long id);
 
     @EntityGraph(attributePaths = {"owner", "mediaList"})
-    Optional<Vehicle> findWithDetailsById(Long id);
+    Optional<Vehicle> findWithDetailsByIdAndDeletedFalse(Long id);
+
+    @EntityGraph(attributePaths = {"owner", "mediaList"})
+    List<Vehicle> findByOwnerIdAndDeletedFalse(Long ownerId);
 
     @EntityGraph(attributePaths = {"owner", "mediaList"})
     List<Vehicle> findByOwnerId(Long ownerId);
 
-    List<Vehicle> findByOwnerIdAndAvailableTrue(Long ownerId);
+    List<Vehicle> findByOwnerIdAndAvailableTrueAndDeletedFalse(Long ownerId);
 
     @EntityGraph(attributePaths = {"owner"})
-    Page<Vehicle> findByAvailableTrue(Pageable pageable);
+    Page<Vehicle> findByAvailableTrueAndDeletedFalse(Pageable pageable);
 
     @EntityGraph(attributePaths = {"owner"})
-    @Query("SELECT v FROM Vehicle v WHERE v.available = true " +
+    @Query("SELECT v FROM Vehicle v WHERE v.deleted = false AND v.available = true " +
            "AND (:type IS NULL OR v.vehicleType = :type) " +
            "AND (:minPrice IS NULL OR v.basePricePerHour >= :minPrice) " +
            "AND (:maxPrice IS NULL OR v.basePricePerHour <= :maxPrice)")
@@ -50,7 +53,7 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
            "cos(radians(location_lng) - radians(:lng)) + " +
            "sin(radians(:lat)) * sin(radians(location_lat)))))) AS distance " +
            "FROM vehicles " +
-           "WHERE is_available = 1 AND location_lat IS NOT NULL AND location_lng IS NOT NULL " +
+           "WHERE is_deleted = 0 AND is_available = 1 AND location_lat IS NOT NULL AND location_lng IS NOT NULL " +
            "HAVING distance < :radiusKm " +
            "ORDER BY distance", nativeQuery = true)
     List<Vehicle> findNearbyVehicles(@Param("lat") double lat,

@@ -68,7 +68,7 @@ class VehicleServiceTest {
         UpdateVehicleRequest req = new UpdateVehicleRequest();
         req.setBasePricePerHour(new BigDecimal("150.00"));
 
-        when(vehicleRepository.findWithDetailsById(10L)).thenReturn(Optional.of(vehicle));
+        when(vehicleRepository.findWithDetailsByIdAndDeletedFalse(10L)).thenReturn(Optional.of(vehicle));
         when(userRepository.findByEmail("other@test.com")).thenReturn(Optional.of(otherOwner));
 
         assertThrows(ForbiddenException.class, () -> vehicleService.updateVehicle(10L, req, "other@test.com"));
@@ -76,7 +76,7 @@ class VehicleServiceTest {
 
     @Test
     void toggleAvailabilityShouldUpdateFlagForOwner() {
-        when(vehicleRepository.findWithDetailsById(10L)).thenReturn(Optional.of(vehicle));
+        when(vehicleRepository.findWithDetailsByIdAndDeletedFalse(10L)).thenReturn(Optional.of(vehicle));
         when(userRepository.findByEmail("owner@test.com")).thenReturn(Optional.of(owner));
         when(vehicleRepository.save(any(Vehicle.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -87,13 +87,30 @@ class VehicleServiceTest {
 
     @Test
     void deleteVehicleShouldFailWhenOpenBookingsExist() {
-        when(vehicleRepository.findWithDetailsById(10L)).thenReturn(Optional.of(vehicle));
+        when(vehicleRepository.findWithDetailsByIdAndDeletedFalse(10L)).thenReturn(Optional.of(vehicle));
         when(userRepository.findByEmail("owner@test.com")).thenReturn(Optional.of(owner));
         when(bookingRepository.findByVehicleIdAndStatusIn(eq(10L), anyList()))
                 .thenReturn(List.of(Booking.builder().id(99L).build()));
 
         assertThrows(BusinessException.class, () -> vehicleService.deleteVehicle(10L, "owner@test.com"));
+        verify(vehicleRepository, never()).save(any());
         verify(vehicleRepository, never()).delete(any());
+    }
+
+    @Test
+    void deleteVehicleShouldSoftDeleteAndPreserveMedia() {
+        when(vehicleRepository.findWithDetailsByIdAndDeletedFalse(10L)).thenReturn(Optional.of(vehicle));
+        when(userRepository.findByEmail("owner@test.com")).thenReturn(Optional.of(owner));
+        when(bookingRepository.findByVehicleIdAndStatusIn(eq(10L), anyList())).thenReturn(List.of());
+        when(vehicleRepository.save(any(Vehicle.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        vehicleService.deleteVehicle(10L, "owner@test.com");
+
+        assertTrue(vehicle.isDeleted());
+        assertFalse(vehicle.isAvailable());
+        verify(vehicleRepository).save(vehicle);
+        verify(vehicleRepository, never()).delete(any());
+        verify(fileStorageService, never()).deleteDirectory(anyString());
     }
 
     @Test

@@ -74,6 +74,9 @@ public class Vehicle {
     @Column(name = "is_available")
     @Builder.Default private boolean available = true;
 
+    @Column(name = "is_deleted", nullable = false)
+    @Builder.Default private boolean deleted = false;
+
     @Column(name = "insurance_valid_until")
     private LocalDate insuranceValidUntil;
 

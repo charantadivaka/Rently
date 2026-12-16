@@ -61,7 +61,7 @@ public class VehicleService {
 
     @Transactional(readOnly = true)
     public VehicleResponse getById(Long id) {
-        Vehicle vehicle = vehicleRepository.findWithDetailsById(id)
+        Vehicle vehicle = vehicleRepository.findWithDetailsByIdAndDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle", id));
         return VehicleResponse.fromEntity(vehicle);
     }
@@ -138,7 +138,9 @@ public class VehicleService {
     public List<VehicleResponse> myVehicles(String ownerEmail) {
         User owner = userRepository.findByEmail(ownerEmail)
                 .orElseThrow(() -> new BusinessException("User not found"));
-        return vehicleRepository.findByOwnerId(owner.getId()).stream().map(VehicleResponse::fromEntity).toList();
+        return vehicleRepository.findByOwnerIdAndDeletedFalse(owner.getId()).stream()
+                .map(VehicleResponse::fromEntity)
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -215,12 +217,14 @@ public class VehicleService {
         if (hasOpenBookings) {
             throw new BusinessException("Cannot delete a vehicle with pending, confirmed, active, or disputed bookings");
         }
-        vehicleRepository.delete(vehicle);
-        fileStorageService.deleteDirectory("vehicles/" + vehicleId);
+        // Soft-delete so historical bookings, reviews, and media remain intact without FK violations
+        vehicle.setDeleted(true);
+        vehicle.setAvailable(false);
+        vehicleRepository.save(vehicle);
     }
 
     private Vehicle getOwnedVehicle(Long vehicleId, String requesterEmail) {
-        Vehicle vehicle = vehicleRepository.findWithDetailsById(vehicleId)
+        Vehicle vehicle = vehicleRepository.findWithDetailsByIdAndDeletedFalse(vehicleId)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle", vehicleId));
         User user = userRepository.findByEmail(requesterEmail)
                 .orElseThrow(() -> new BusinessException("User not found"));
