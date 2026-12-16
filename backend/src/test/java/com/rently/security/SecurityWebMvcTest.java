@@ -11,6 +11,7 @@ import com.rently.exception.ForbiddenException;
 import com.rently.exception.GlobalExceptionHandler;
 import com.rently.service.AdminService;
 import com.rently.service.BookingService;
+import com.rently.service.TokenRevocationService;
 import com.rently.service.VehicleService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +51,7 @@ class SecurityWebMvcTest {
 
     @MockBean private JwtTokenProvider jwtTokenProvider;
     @MockBean private UserDetailsServiceImpl userDetailsService;
+    @MockBean private TokenRevocationService tokenRevocationService;
     @MockBean private AdminService adminService;
     @MockBean private VehicleService vehicleService;
     @MockBean private BookingService bookingService;

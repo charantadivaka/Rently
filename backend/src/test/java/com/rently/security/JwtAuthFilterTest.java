@@ -1,5 +1,6 @@
 package com.rently.security;
 
+import com.rently.service.TokenRevocationService;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ class JwtAuthFilterTest {
 
     @Mock private JwtTokenProvider tokenProvider;
     @Mock private UserDetailsServiceImpl userDetailsService;
+    @Mock private TokenRevocationService tokenRevocationService;
     @Mock private FilterChain filterChain;
 
     @InjectMocks
@@ -75,6 +77,22 @@ class JwtAuthFilterTest {
 
         assertNotNull(SecurityContextHolder.getContext().getAuthentication());
         assertEquals("active@rently.com", SecurityContextHolder.getContext().getAuthentication().getName());
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    void revokedAccessTokenShouldNotPopulateSecurityContext() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer revoked-token");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        when(tokenProvider.validateAccessToken("revoked-token")).thenReturn(true);
+        when(tokenProvider.extractJti("revoked-token")).thenReturn("jti-revoked");
+        when(tokenRevocationService.isAccessTokenRevoked("jti-revoked")).thenReturn(true);
+
+        jwtAuthFilter.doFilterInternal(request, response, filterChain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
         verify(filterChain).doFilter(request, response);
     }
 }

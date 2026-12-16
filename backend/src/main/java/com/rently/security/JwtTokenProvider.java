@@ -94,6 +94,10 @@ public class JwtTokenProvider {
         return parseClaims(token).getId();
     }
 
+    public Date extractExpiration(String token) {
+        return parseClaims(token).getExpiration();
+    }
+
     public boolean validateToken(String token) {
         try {
             parseClaims(token);
@@ -137,5 +141,9 @@ public class JwtTokenProvider {
 
     public long getAccessTokenExpiry() {
         return accessTokenExpiry;
+    }
+
+    public long getRefreshTokenExpiry() {
+        return refreshTokenExpiry;
     }
 }

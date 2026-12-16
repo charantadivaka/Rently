@@ -21,6 +21,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.Date;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -42,6 +43,9 @@ class AuthServiceTest {
 
     @Mock
     private JwtTokenProvider tokenProvider;
+
+    @Mock
+    private TokenRevocationService tokenRevocationService;
 
     @InjectMocks
     private AuthService authService;
@@ -128,5 +132,43 @@ class AuthServiceTest {
 
         assertThrows(UnauthorizedException.class, () -> authService.refresh(req));
         verify(tokenProvider, never()).generateAccessTokenFromEmail(anyString());
+    }
+
+    @Test
+    void testRefreshRotatesTokensAndConsumesOldJti() {
+        RefreshTokenRequest req = new RefreshTokenRequest();
+        req.setRefreshToken("old_refresh");
+
+        when(tokenProvider.validateRefreshToken("old_refresh")).thenReturn(true);
+        when(tokenProvider.extractEmail("old_refresh")).thenReturn("john@example.com");
+        when(tokenProvider.extractJti("old_refresh")).thenReturn("jti-old");
+        when(tokenProvider.getRefreshTokenExpiry()).thenReturn(604_800_000L);
+        when(userRepository.findByEmail("john@example.com")).thenReturn(Optional.of(testUser));
+        when(tokenProvider.generateAccessTokenFromEmail("john@example.com")).thenReturn("new_access");
+        when(tokenProvider.generateRefreshToken("john@example.com")).thenReturn("new_refresh");
+        when(tokenProvider.extractJti("new_refresh")).thenReturn("jti-new");
+
+        AuthResponse resp = authService.refresh(req);
+
+        assertEquals("new_access", resp.getAccessToken());
+        assertEquals("new_refresh", resp.getRefreshToken());
+        verify(tokenRevocationService).consumeRefreshTokenOrDetectReuse(1L, "jti-old", 604_800_000L);
+        verify(tokenRevocationService).registerRefreshToken(1L, "jti-new", 604_800_000L);
+    }
+
+    @Test
+    void testLogoutRevokesBothAccessAndRefreshTokens() {
+        when(tokenProvider.validateAccessToken("acc")).thenReturn(true);
+        when(tokenProvider.extractJti("acc")).thenReturn("jti-acc");
+        when(tokenProvider.extractExpiration("acc")).thenReturn(new Date(System.currentTimeMillis() + 60_000L));
+        when(tokenProvider.validateRefreshToken("ref")).thenReturn(true);
+        when(tokenProvider.extractEmail("ref")).thenReturn("john@example.com");
+        when(tokenProvider.extractJti("ref")).thenReturn("jti-ref");
+        when(userRepository.findByEmail("john@example.com")).thenReturn(Optional.of(testUser));
+
+        authService.logout("acc", "ref");
+
+        verify(tokenRevocationService).revokeAccessToken(eq("jti-acc"), anyLong());
+        verify(tokenRevocationService).revokeRefreshToken(1L, "jti-ref");
     }
 }

@@ -103,7 +103,7 @@ describe('AuthService', () => {
     assert.equal(authService.currentUser?.email, 'riya@test.com');
   });
 
-  it('logout disconnects WebSocket, clears storage, and redirects to login', () => {
+  it('logout disconnects WebSocket, clears storage, calls /auth/logout, and redirects to login', () => {
     storage.setItem('rently_token', 'tok');
     storage.setItem('rently_refresh_token', 'ref');
     storage.setItem('rently_user', JSON.stringify({ id: 1 }));
@@ -111,6 +111,7 @@ describe('AuthService', () => {
     authService.logout();
 
     assert.equal(wsDisconnected, true);
+    assert.equal(postCalls.some(c => c.url.endsWith('/auth/logout')), true);
     assert.equal(storage.getItem('rently_token'), null);
     assert.equal(storage.getItem('rently_refresh_token'), null);
     assert.equal(storage.getItem('rently_user'), null);

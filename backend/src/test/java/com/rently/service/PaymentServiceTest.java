@@ -127,4 +127,40 @@ class PaymentServiceTest {
         assertEquals(BookingStatus.CONFIRMED, booking.getStatus());
         verify(notificationService).notifyBookingConfirmed(booking);
     }
+
+    @Test
+    void refundPaymentShouldSkipWhenRefundAlreadyExists() {
+        Payment existingRefund = Payment.builder().id(200L).booking(booking).paymentType("REFUND").status("SUCCESS").build();
+        when(paymentRepository.findByBookingIdAndPaymentTypeAndStatus(10L, "REFUND", "SUCCESS"))
+                .thenReturn(Optional.of(existingRefund));
+
+        paymentService.refundPayment(10L);
+
+        verify(paymentRepository, never()).findByBookingIdAndPaymentTypeAndStatus(10L, "BOOKING", "SUCCESS");
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void refundPaymentShouldMarkOriginalPaymentAsRefunded() throws Exception {
+        Payment paid = Payment.builder()
+                .id(101L).booking(booking).paymentType("BOOKING").amount(new BigDecimal("500.00"))
+                .status("SUCCESS").gatewayPaymentId("pay_123").build();
+        com.razorpay.RazorpayClient mockClient = mock(com.razorpay.RazorpayClient.class);
+        com.razorpay.PaymentClient mockPaymentClient = mock(com.razorpay.PaymentClient.class);
+        mockClient.payments = mockPaymentClient;
+        com.razorpay.Refund mockRefund = mock(com.razorpay.Refund.class);
+        when(mockRefund.get("id")).thenReturn("rfnd_123");
+        when(mockPaymentClient.refund(eq("pay_123"), any(JSONObject.class))).thenReturn(mockRefund);
+        ReflectionTestUtils.setField(paymentService, "razorpayClient", mockClient);
+
+        when(paymentRepository.findByBookingIdAndPaymentTypeAndStatus(10L, "REFUND", "SUCCESS"))
+                .thenReturn(Optional.empty());
+        when(paymentRepository.findByBookingIdAndPaymentTypeAndStatus(10L, "BOOKING", "SUCCESS"))
+                .thenReturn(Optional.of(paid));
+
+        paymentService.refundPayment(10L);
+
+        assertEquals("REFUNDED", paid.getStatus());
+        verify(paymentRepository, times(2)).save(any(Payment.class));
+    }
 }

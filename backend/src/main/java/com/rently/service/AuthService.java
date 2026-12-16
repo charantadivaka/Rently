@@ -25,6 +25,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authManager;
     private final JwtTokenProvider tokenProvider;
+    private final TokenRevocationService tokenRevocationService;
 
     @Transactional
     public AuthResponse register(RegisterRequest req) {
@@ -53,6 +54,8 @@ public class AuthService {
 
         String accessToken = tokenProvider.generateAccessTokenFromEmail(saved.getEmail());
         String refreshToken = tokenProvider.generateRefreshToken(saved.getEmail());
+        tokenRevocationService.registerRefreshToken(
+                saved.getId(), tokenProvider.extractJti(refreshToken), tokenProvider.getRefreshTokenExpiry());
 
         return buildAuthResponse(saved, accessToken, refreshToken);
     }
@@ -66,6 +69,8 @@ public class AuthService {
 
         String accessToken = tokenProvider.generateAccessToken(auth);
         String refreshToken = tokenProvider.generateRefreshToken(req.getEmail());
+        tokenRevocationService.registerRefreshToken(
+                user.getId(), tokenProvider.extractJti(refreshToken), tokenProvider.getRefreshTokenExpiry());
 
         return buildAuthResponse(user, accessToken, refreshToken);
     }
@@ -84,10 +89,28 @@ public class AuthService {
             throw new UnauthorizedException("User account is disabled");
         }
 
+        String presentedJti = tokenProvider.extractJti(token);
+        tokenRevocationService.consumeRefreshTokenOrDetectReuse(
+                user.getId(), presentedJti, tokenProvider.getRefreshTokenExpiry());
+
         String newAccessToken = tokenProvider.generateAccessTokenFromEmail(email);
         String newRefreshToken = tokenProvider.generateRefreshToken(email);
+        tokenRevocationService.registerRefreshToken(
+                user.getId(), tokenProvider.extractJti(newRefreshToken), tokenProvider.getRefreshTokenExpiry());
         
         return buildAuthResponse(user, newAccessToken, newRefreshToken);
+    }
+
+    public void logout(String accessToken, String refreshToken) {
+        if (accessToken != null && !accessToken.isBlank() && tokenProvider.validateAccessToken(accessToken)) {
+            long remainingMs = tokenProvider.extractExpiration(accessToken).getTime() - System.currentTimeMillis();
+            tokenRevocationService.revokeAccessToken(tokenProvider.extractJti(accessToken), remainingMs);
+        }
+        if (refreshToken != null && !refreshToken.isBlank() && tokenProvider.validateRefreshToken(refreshToken)) {
+            String email = tokenProvider.extractEmail(refreshToken);
+            Long userId = userRepository.findByEmail(email).map(User::getId).orElse(null);
+            tokenRevocationService.revokeRefreshToken(userId, tokenProvider.extractJti(refreshToken));
+        }
     }
 
     private AuthResponse buildAuthResponse(User user, String accessToken, String refreshToken) {

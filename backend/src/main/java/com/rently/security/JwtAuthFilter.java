@@ -1,5 +1,6 @@
 package com.rently.security;
 
+import com.rently.service.TokenRevocationService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,6 +24,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider tokenProvider;
     private final UserDetailsServiceImpl userDetailsService;
+    private final TokenRevocationService tokenRevocationService;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -31,6 +33,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         try {
             String jwt = extractJwtFromRequest(request);
             if (StringUtils.hasText(jwt) && tokenProvider.validateAccessToken(jwt)) {
+                String jti = tokenProvider.extractJti(jwt);
+                if (tokenRevocationService.isAccessTokenRevoked(jti)) {
+                    log.warn("Rejected revoked access token: jti={}", jti);
+                    SecurityContextHolder.clearContext();
+                    filterChain.doFilter(request, response);
+                    return;
+                }
                 String email = tokenProvider.extractEmail(jwt);
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
                 if (!userDetails.isEnabled()) {

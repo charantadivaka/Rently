@@ -188,7 +188,7 @@ public class BookingService {
 
     @Transactional
     public BookingResponse cancelBooking(Long bookingId, String userEmail, String reason) {
-        Booking booking = bookingRepository.findById(bookingId)
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
 
         User user = userRepository.findByEmail(userEmail)
@@ -199,6 +199,10 @@ public class BookingService {
 
         if (!isRenter && !isOwner) {
             throw new ForbiddenException("Not authorized to cancel this booking");
+        }
+
+        if (booking.getStatus() == BookingStatus.CANCELLED) {
+            throw new BusinessException("Booking is already cancelled");
         }
 
         if (booking.getStatus() == BookingStatus.ACTIVE || booking.getStatus() == BookingStatus.COMPLETED) {

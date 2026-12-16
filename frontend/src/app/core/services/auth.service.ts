@@ -45,6 +45,16 @@ export class AuthService {
   }
 
   logout(): void {
+    const accessToken = this.token;
+    const refreshToken = this.refreshTokenValue;
+    if (accessToken || refreshToken) {
+      this.http.post(
+        `${this.API}/logout`,
+        { refreshToken },
+        accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {}
+      ).subscribe({ error: () => {} });
+    }
+
     this.wsService.disconnect();
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.REFRESH_TOKEN_KEY);

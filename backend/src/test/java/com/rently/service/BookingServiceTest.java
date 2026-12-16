@@ -295,7 +295,7 @@ class BookingServiceTest {
                 .totalAmount(new BigDecimal("730.00"))
                 .build();
 
-        when(bookingRepository.findById(62L)).thenReturn(Optional.of(confirmedUnpaid));
+        when(bookingRepository.findByIdForUpdate(62L)).thenReturn(Optional.of(confirmedUnpaid));
         when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
         when(paymentRepository.findByBookingIdAndPaymentTypeAndStatus(62L, "BOOKING", "SUCCESS"))
                 .thenReturn(Optional.empty());
@@ -304,6 +304,21 @@ class BookingServiceTest {
         BookingResponse resp = bookingService.cancelBooking(62L, "renter@test.com", "Changed plans");
 
         assertEquals("CANCELLED", resp.getStatus());
+        verify(paymentService, never()).refundPayment(anyLong());
+    }
+
+    @Test
+    void testCancelAlreadyCancelledBookingThrows() {
+        Booking cancelled = Booking.builder()
+                .id(63L).bookingCode("RNT-DUPCANCEL").vehicle(vehicle).owner(owner).renter(renter)
+                .status(BookingStatus.CANCELLED)
+                .build();
+
+        when(bookingRepository.findByIdForUpdate(63L)).thenReturn(Optional.of(cancelled));
+        when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
+
+        assertThrows(BusinessException.class,
+                () -> bookingService.cancelBooking(63L, "renter@test.com", "Duplicate cancel"));
         verify(paymentService, never()).refundPayment(anyLong());
     }
 

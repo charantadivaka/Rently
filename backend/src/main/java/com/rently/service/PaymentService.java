@@ -200,6 +200,11 @@ public class PaymentService {
 
     @Transactional
     public void refundPayment(Long bookingId) {
+        if (paymentRepository.findByBookingIdAndPaymentTypeAndStatus(bookingId, "REFUND", "SUCCESS").isPresent()) {
+            log.info("Refund already processed for booking: {}", bookingId);
+            return;
+        }
+
         Payment originalPayment = paymentRepository.findByBookingIdAndPaymentTypeAndStatus(bookingId, "BOOKING", "SUCCESS")
                 .orElseThrow(() -> new BusinessException("No successful payment found to refund"));
 
@@ -217,6 +222,9 @@ public class PaymentService {
             refundRequest.put("receipt", "ref_" + bookingId);
 
             Refund refund = razorpayClient.payments.refund(originalPayment.getGatewayPaymentId(), refundRequest);
+
+            originalPayment.setStatus("REFUNDED");
+            paymentRepository.save(originalPayment);
 
             Payment refundPayment = Payment.builder()
                     .booking(originalPayment.getBooking())
