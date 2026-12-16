@@ -115,12 +115,15 @@ class VehicleServiceTest {
 
     @Test
     void nearbyShouldClampRadiusBounds() {
-        when(vehicleRepository.findNearbyVehicles(12.97, 77.59, 500.0)).thenReturn(List.of(vehicle));
+        when(vehicleRepository.findNearbyVehicles(
+                eq(12.97), eq(77.59), eq(500.0), anyDouble(), anyDouble(), anyDouble(), anyDouble()))
+                .thenReturn(List.of(vehicle));
 
         List<VehicleResponse> result = vehicleService.nearby(12.97, 77.59, 9999.0);
 
         assertEquals(1, result.size());
-        verify(vehicleRepository).findNearbyVehicles(12.97, 77.59, 500.0);
+        verify(vehicleRepository).findNearbyVehicles(
+                eq(12.97), eq(77.59), eq(500.0), anyDouble(), anyDouble(), anyDouble(), anyDouble());
     }
 
     @Test

@@ -31,6 +31,8 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
     @EntityGraph(attributePaths = {"owner", "mediaList"})
     List<Vehicle> findByOwnerId(Long ownerId);
 
+    long countByOwnerIdAndDeletedFalse(Long ownerId);
+
     List<Vehicle> findByOwnerIdAndAvailableTrueAndDeletedFalse(Long ownerId);
 
     @EntityGraph(attributePaths = {"owner"})
@@ -53,10 +55,18 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
            "cos(radians(location_lng) - radians(:lng)) + " +
            "sin(radians(:lat)) * sin(radians(location_lat)))))) AS distance " +
            "FROM vehicles " +
-           "WHERE is_deleted = 0 AND is_available = 1 AND location_lat IS NOT NULL AND location_lng IS NOT NULL " +
+           "WHERE is_deleted = 0 AND is_available = 1 " +
+           "AND location_lat IS NOT NULL AND location_lng IS NOT NULL " +
+           "AND location_lat BETWEEN :minLat AND :maxLat " +
+           "AND location_lng BETWEEN :minLng AND :maxLng " +
            "HAVING distance < :radiusKm " +
-           "ORDER BY distance", nativeQuery = true)
+           "ORDER BY distance " +
+           "LIMIT 50", nativeQuery = true)
     List<Vehicle> findNearbyVehicles(@Param("lat") double lat,
                                      @Param("lng") double lng,
-                                     @Param("radiusKm") double radiusKm);
+                                     @Param("radiusKm") double radiusKm,
+                                     @Param("minLat") double minLat,
+                                     @Param("maxLat") double maxLat,
+                                     @Param("minLng") double minLng,
+                                     @Param("maxLng") double maxLng);
 }

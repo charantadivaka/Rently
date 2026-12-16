@@ -12,14 +12,14 @@ import { DisputeResponse } from '../../core/models/models';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    <div class="container dispute-detail-container page-transition">
-      <div class="mb-4 flex align-center gap-2">
-        <a routerLink="/disputes" class="text-secondary" style="text-decoration: none;">&larr; Back to Disputes</a>
+    <div class="container dispute-detail-container animate-fade-up">
+      <div class="back-row max-w-2xl">
+        <a routerLink="/disputes" class="text-secondary">&larr; Back to Disputes</a>
       </div>
 
-      <div class="card p-4 mx-auto max-w-2xl">
-        <div *ngIf="loading" class="text-center py-5">
-          <div class="spinner"></div>
+      <div class="card detail-card max-w-2xl">
+        <div *ngIf="loading" class="loading-state">
+          <div class="spinner" style="margin: 0 auto;"></div>
           <p class="mt-2 text-secondary">Loading details...</p>
         </div>
 
@@ -32,7 +32,7 @@ import { DisputeResponse } from '../../core/models/models';
             <span class="badge badge-lg" [ngClass]="dispute.status.toLowerCase()">{{ dispute.status }}</span>
           </div>
 
-          <hr class="my-4" />
+          <hr class="divider" />
 
           <div class="info-section mb-4">
             <h3>Dispute Details</h3>
@@ -56,13 +56,13 @@ import { DisputeResponse } from '../../core/models/models';
             </div>
             
             <div class="mt-3">
-              <span class="label block mb-1">Description</span>
+              <span class="label mb-1">Description</span>
               <div class="description-box">{{ dispute.description }}</div>
             </div>
           </div>
 
           <div class="resolution-section mt-4" *ngIf="dispute.status === 'RESOLVED' || dispute.status === 'REJECTED'">
-            <hr class="my-4" />
+            <hr class="divider" />
             <h3 class="text-success" [class.text-danger]="dispute.status === 'REJECTED'">Resolution Details</h3>
             <div class="info-grid mt-3">
               <div class="info-item">
@@ -75,20 +75,20 @@ import { DisputeResponse } from '../../core/models/models';
               </div>
             </div>
             <div class="mt-3">
-              <span class="label block mb-1">Admin Notes</span>
+              <span class="label mb-1">Admin Notes</span>
               <div class="resolution-box">{{ dispute.adminResolution }}</div>
             </div>
           </div>
 
           <!-- Admin Resolution Form -->
           <div class="admin-resolve mt-4" *ngIf="isAdmin && dispute.status === 'PENDING'">
-            <hr class="my-4" />
-            <h3 class="text-primary mb-3">Admin Actions</h3>
+            <hr class="divider" />
+            <h3 class="text-accent mb-3">Admin Actions</h3>
             <div class="form-group mb-3">
               <label class="form-label">Resolution Notes</label>
-              <textarea class="form-control" rows="4" [(ngModel)]="resolutionNotes" placeholder="Enter resolution details..."></textarea>
+              <textarea class="form-input" rows="4" [(ngModel)]="resolutionNotes" placeholder="Enter resolution details..."></textarea>
             </div>
-            <div class="flex gap-3">
+            <div class="actions-row">
               <button class="btn btn-primary flex-1" (click)="resolveDispute()" [disabled]="!resolutionNotes || resolving">
                 {{ resolving ? 'Processing...' : 'Mark as Resolved' }}
               </button>
@@ -101,15 +101,15 @@ import { DisputeResponse } from '../../core/models/models';
   `,
   styles: [`
     .dispute-detail-container { padding: 40px 15px; }
-    .max-w-2xl { max-width: 700px; }
+    .max-w-2xl { max-width: 700px; margin-left: auto; margin-right: auto; }
+    .back-row { display: flex; align-items: center; gap: 8px; margin-bottom: 1.5rem; }
+    .detail-card { padding: 28px; }
+    .loading-state { text-align: center; padding: 3rem 0; }
+    .align-start { align-items: flex-start; gap: 12px; flex-wrap: wrap; }
     h2 { font-size: 1.6rem; margin-bottom: 0.2rem; }
     h3 { font-size: 1.2rem; margin-bottom: 0.5rem; }
     
-    .badge-lg {
-      padding: 6px 14px;
-      font-size: 0.85rem;
-      border-radius: 16px;
-    }
+    .badge-lg { padding: 6px 14px; font-size: 0.85rem; }
     .badge { font-weight: 600; text-transform: uppercase; }
     .pending { background: rgba(241, 196, 15, 0.15); color: #f1c40f; }
     .resolved { background: rgba(46, 204, 113, 0.15); color: #2ecc71; }
@@ -119,7 +119,7 @@ import { DisputeResponse } from '../../core/models/models';
       display: grid; grid-template-columns: 1fr 1fr; gap: 15px;
     }
     .info-item {
-      background: var(--bg-body); padding: 12px; border-radius: 8px; border: 1px solid var(--glass-border);
+      background: var(--bg-elevated); padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--glass-border);
     }
     .label {
       display: block; font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px;
@@ -127,31 +127,30 @@ import { DisputeResponse } from '../../core/models/models';
     .value { font-size: 0.95rem; font-weight: 500; }
     
     .description-box, .resolution-box {
-      background: var(--bg-body); padding: 15px; border-radius: 8px; border: 1px solid var(--glass-border);
+      background: var(--bg-elevated); padding: 15px; border-radius: var(--radius-sm); border: 1px solid var(--glass-border);
       font-size: 0.95rem; line-height: 1.5; white-space: pre-wrap;
     }
     .resolution-box { background: rgba(46, 204, 113, 0.05); border-color: rgba(46, 204, 113, 0.2); }
-    
-    .text-success { color: #2ecc71; }
-    .text-danger { color: #e74c3c; }
-    .text-primary { color: var(--primary); }
 
     .admin-resolve {
       background: rgba(52, 152, 219, 0.05);
       border: 1px dashed rgba(52, 152, 219, 0.3);
-      padding: 20px; border-radius: 12px;
+      padding: 20px; border-radius: var(--radius-md);
     }
 
-    .my-4 { margin: 2rem 0; border-top: 1px solid var(--glass-border); border-bottom: none; }
+    .actions-row { display: flex; gap: 12px; }
+    .mt-2 { margin-top: 0.5rem; }
     .mt-3 { margin-top: 1rem; }
     .mt-4 { margin-top: 1.5rem; }
     .mb-0 { margin-bottom: 0; }
     .mb-1 { margin-bottom: 0.25rem; }
     .mb-3 { margin-bottom: 1rem; }
     .mb-4 { margin-bottom: 1.5rem; }
-    .py-5 { padding-top: 3rem; padding-bottom: 3rem; }
-    .block { display: block; }
     .flex-1 { flex: 1; }
+
+    @media (max-width: 600px) {
+      .info-grid { grid-template-columns: 1fr; }
+    }
   `]
 })
 export class DisputeDetailComponent implements OnInit {

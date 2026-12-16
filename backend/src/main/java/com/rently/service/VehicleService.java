@@ -54,7 +54,16 @@ public class VehicleService {
     @Transactional(readOnly = true)
     public List<VehicleResponse> nearby(double lat, double lng, double radius) {
         double safeRadius = Math.max(1.0, Math.min(radius, 500.0));
-        return vehicleRepository.findNearbyVehicles(lat, lng, safeRadius).stream()
+        double latDelta = safeRadius / 111.045;
+        double cosLat = Math.max(Math.abs(Math.cos(Math.toRadians(lat))), 0.01);
+        double lngDelta = Math.min(180.0, safeRadius / (111.045 * cosLat));
+
+        double minLat = Math.max(-90.0, lat - latDelta);
+        double maxLat = Math.min(90.0, lat + latDelta);
+        double minLng = (lng - lngDelta < -180.0 || lng + lngDelta > 180.0) ? -180.0 : lng - lngDelta;
+        double maxLng = (lng - lngDelta < -180.0 || lng + lngDelta > 180.0) ? 180.0 : lng + lngDelta;
+
+        return vehicleRepository.findNearbyVehicles(lat, lng, safeRadius, minLat, maxLat, minLng, maxLng).stream()
                 .map(VehicleResponse::fromEntity)
                 .toList();
     }

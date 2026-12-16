@@ -20,7 +20,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import java.math.BigDecimal;
@@ -81,15 +80,11 @@ class TrackingServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void triggerSosShouldStillPersistAndBroadcastWhenRedisIsDown() {
+    void triggerSosShouldPersistAndBroadcastWithoutDeadSosRedisWrite() {
         SosRequest req = new SosRequest();
         req.setBookingId(10L);
         req.setLat(new BigDecimal("12.9716"));
         req.setLng(new BigDecimal("77.5946"));
-
-        ValueOperations<String, Object> valueOps = mock(ValueOperations.class);
-        when(redisTemplate.opsForValue()).thenReturn(valueOps);
-        doThrow(new RedisConnectionFailureException("Redis down")).when(valueOps).set(anyString(), any(), any());
 
         when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
         when(bookingRepository.findWithParticipantsById(10L)).thenReturn(Optional.of(booking));
@@ -105,6 +100,7 @@ class TrackingServiceTest {
         assertEquals(55L, dto.getId());
         assertEquals("ACTIVE", dto.getStatus());
         verify(messagingTemplate).convertAndSend(eq("/topic/sos/10"), any(Map.class));
+        verifyNoInteractions(redisTemplate);
     }
 
     @Test
@@ -171,5 +167,14 @@ class TrackingServiceTest {
         SosEventDto succeededSmsDto = trackingService.triggerSos(req, "renter@test.com");
         assertTrue(succeededSmsDto.isEmergencyContactNotified());
         verify(sosEventRepository, times(3)).save(any(SosEvent.class));
+    }
+
+    @Test
+    void clearTrackingCacheDeletesRedisKeyAndIgnoresRedisDown() {
+        trackingService.clearTrackingCache(10L);
+        verify(redisTemplate).delete("tracking:10");
+
+        when(redisTemplate.delete("tracking:11")).thenThrow(new RedisConnectionFailureException("Redis down"));
+        assertDoesNotThrow(() -> trackingService.clearTrackingCache(11L));
     }
 }

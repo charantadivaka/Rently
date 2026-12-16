@@ -14,8 +14,8 @@ import { KycDocument } from '../../core/models/models';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="container kyc-container page-transition">
-      <div class="card p-4 mx-auto max-w-2xl">
+    <div class="container kyc-container animate-fade-up">
+      <div class="card kyc-card max-w-2xl">
         <h2>Verify Your Identity (KYC)</h2>
         <p class="text-secondary mb-4">
           To ensure platform safety, we require you to upload your Aadhaar and Driving License.
@@ -32,18 +32,18 @@ import { KycDocument } from '../../core/models/models';
           <p class="rejection-note" *ngIf="aadhaarDoc?.status === 'REJECTED' && aadhaarDoc?.rejectionReason">
             Rejection reason: {{ aadhaarDoc?.rejectionReason }}
           </p>
-          <p class="text-sm mt-2">Upload a clear photo of your Aadhaar card.</p>
+          <p class="text-sm text-secondary mt-2">Upload a clear photo of your Aadhaar card.</p>
           <div class="file-input-wrapper">
             <input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
                    (change)="onFileSelected($event, 'aadhaar')"
                    [disabled]="aadhaarLocked || uploadingAadhaar" />
-            <button class="btn btn-outline" [disabled]="!aadhaarFile || aadhaarLocked || uploadingAadhaar" (click)="upload('aadhaar')">
+            <button class="btn btn-ghost" [disabled]="!aadhaarFile || aadhaarLocked || uploadingAadhaar" (click)="upload('aadhaar')">
               {{ uploadingAadhaar ? 'Uploading...' : 'Upload Aadhaar' }}
             </button>
           </div>
         </div>
 
-        <hr class="my-4" />
+        <hr class="divider" />
 
         <div class="upload-section">
           <h3>Driving License</h3>
@@ -56,18 +56,18 @@ import { KycDocument } from '../../core/models/models';
           <p class="rejection-note" *ngIf="dlDoc?.status === 'REJECTED' && dlDoc?.rejectionReason">
             Rejection reason: {{ dlDoc?.rejectionReason }}
           </p>
-          <p class="text-sm mt-2">Upload a clear photo of your Driving License.</p>
+          <p class="text-sm text-secondary mt-2">Upload a clear photo of your Driving License.</p>
           <div class="file-input-wrapper">
             <input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
                    (change)="onFileSelected($event, 'dl')"
                    [disabled]="dlLocked || uploadingDl" />
-            <button class="btn btn-outline" [disabled]="!dlFile || dlLocked || uploadingDl" (click)="upload('dl')">
+            <button class="btn btn-ghost" [disabled]="!dlFile || dlLocked || uploadingDl" (click)="upload('dl')">
               {{ uploadingDl ? 'Uploading...' : 'Upload Driving License' }}
             </button>
           </div>
         </div>
 
-        <div class="actions mt-5 text-center">
+        <div class="actions-center mt-5">
           <button class="btn btn-primary" (click)="router.navigate(['/profile'])">Go to Profile</button>
         </div>
       </div>
@@ -75,6 +75,7 @@ import { KycDocument } from '../../core/models/models';
   `,
   styles: [`
     .kyc-container { padding: 40px 15px; }
+    .kyc-card { margin: 0 auto; padding: 28px; }
     .max-w-2xl { max-width: 600px; }
     .upload-section { margin-bottom: 1.5rem; }
     h2 { font-size: 1.8rem; margin-bottom: 0.5rem; }
@@ -82,28 +83,32 @@ import { KycDocument } from '../../core/models/models';
     
     .status-badge {
       display: inline-block;
-      padding: 4px 8px;
-      border-radius: 12px;
+      padding: 4px 10px;
+      border-radius: var(--radius-full);
       font-size: 0.75rem;
       font-weight: 600;
     }
     .verified { background: rgba(46, 204, 113, 0.2); color: #2ecc71; }
     .pending { background: rgba(241, 196, 15, 0.2); color: #f1c40f; }
     .rejected { background: rgba(231, 76, 60, 0.2); color: #e74c3c; }
-    .rejection-note { color: #e74c3c; font-size: 0.85rem; margin: 6px 0; }
+    .rejection-note { color: var(--danger); font-size: 0.85rem; margin: 6px 0; }
+    .text-sm { font-size: 0.875rem; }
+    .mb-4 { margin-bottom: 1.5rem; }
+    .mt-2 { margin-top: 0.5rem; }
+    .mt-5 { margin-top: 2rem; }
+    .actions-center { text-align: center; }
 
     .file-input-wrapper {
       display: flex; gap: 15px; align-items: center; margin-top: 15px; flex-wrap: wrap;
     }
     input[type=file] {
-      background: var(--bg-body);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
       padding: 10px;
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
       border: 1px dashed var(--glass-border);
       flex: 1;
     }
-    .my-4 { margin: 2rem 0; border-top: 1px solid var(--glass-border); border-bottom: none; }
-    .mt-5 { margin-top: 2.5rem; }
   `]
 })
 export class KycComponent implements OnInit {

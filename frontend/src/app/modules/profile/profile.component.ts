@@ -10,10 +10,10 @@ import { ApiService } from '../../core/services/api.service';
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: `
-    <div class="container profile-container page-transition">
-      <div class="card p-4 mx-auto max-w-2xl">
-        <div class="profile-header flex-between align-center mb-4">
-          <div class="flex align-center gap-3">
+    <div class="container profile-container animate-fade-up">
+      <div class="card profile-card max-w-2xl">
+        <div class="profile-header flex-between mb-4">
+          <div class="profile-user">
             <div class="user-avatar-lg">
               {{ user?.name?.[0]?.toUpperCase() }}
             </div>
@@ -29,7 +29,7 @@ import { ApiService } from '../../core/services/api.service';
           </div>
         </div>
 
-        <hr class="my-4" />
+        <hr class="divider" />
 
         <div class="info-grid">
           <div class="info-item">
@@ -55,7 +55,7 @@ import { ApiService } from '../../core/services/api.service';
           </div>
         </div>
 
-        <div class="mt-5 text-center" *ngIf="!user?.aadhaarVerified || !user?.dlVerified">
+        <div class="kyc-cta mt-5" *ngIf="!user?.aadhaarVerified || !user?.dlVerified">
           <p class="text-warning mb-3">Your KYC is incomplete. You cannot list or rent vehicles until verified.</p>
           <a routerLink="/kyc" class="btn btn-primary">Complete KYC Now</a>
         </div>
@@ -64,7 +64,9 @@ import { ApiService } from '../../core/services/api.service';
   `,
   styles: [`
     .profile-container { padding: 40px 15px; }
+    .profile-card { margin: 0 auto; padding: 28px; }
     .max-w-2xl { max-width: 650px; }
+    .profile-user { display: flex; align-items: center; gap: 16px; }
     
     .user-avatar-lg {
       width: 70px; height: 70px;
@@ -78,7 +80,7 @@ import { ApiService } from '../../core/services/api.service';
       background: rgba(46, 204, 113, 0.15);
       border: 1px solid rgba(46, 204, 113, 0.3);
       padding: 8px 16px;
-      border-radius: 20px;
+      border-radius: var(--radius-full);
       display: flex; align-items: center; gap: 8px;
     }
     .wallet-amount { font-weight: 700; color: #2ecc71; font-size: 1.1rem; }
@@ -89,9 +91,9 @@ import { ApiService } from '../../core/services/api.service';
       gap: 20px;
     }
     .info-item {
-      background: var(--bg-body);
+      background: var(--bg-elevated);
       padding: 15px;
-      border-radius: 12px;
+      border-radius: var(--radius-md);
       border: 1px solid var(--glass-border);
     }
     .info-item .label {
@@ -104,28 +106,19 @@ import { ApiService } from '../../core/services/api.service';
     }
     .info-item .value { font-size: 1.05rem; font-weight: 500; }
     
-    .badge {
-      display: inline-block;
-      padding: 4px 10px;
-      border-radius: 12px;
-      font-size: 0.8rem;
-      font-weight: 600;
-    }
     .success { background: rgba(46, 204, 113, 0.2); color: #2ecc71; }
     .warning { background: rgba(241, 196, 15, 0.2); color: #f1c40f; }
-    .text-warning { color: #f1c40f; }
+    .kyc-cta { text-align: center; }
 
-    .my-4 { margin: 2rem 0; border-top: 1px solid var(--glass-border); border-bottom: none; }
     .mb-0 { margin-bottom: 0; }
     .mb-3 { margin-bottom: 1rem; }
     .mb-4 { margin-bottom: 1.5rem; }
     .mt-5 { margin-top: 2rem; }
-    .align-center { align-items: center; }
     
     @media (max-width: 600px) {
       .info-grid { grid-template-columns: 1fr; }
       .profile-header { flex-direction: column; gap: 20px; text-align: center; }
-      .flex.align-center.gap-3 { flex-direction: column; }
+      .profile-user { flex-direction: column; }
     }
   `]
 })

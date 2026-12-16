@@ -48,6 +48,7 @@ public class BookingService {
     private final ChatService chatService;
     private final NotificationService notificationService;
     private final PaymentService paymentService;
+    private final TrackingService trackingService;
 
     @Transactional
     public BookingResponse createBooking(BookingRequest req, String renterEmail) {
@@ -182,6 +183,7 @@ public class BookingService {
         vehicle.setTotalTrips(vehicle.getTotalTrips() + 1);
         vehicleRepository.save(vehicle);
 
+        trackingService.clearTrackingCache(bookingId);
         notificationService.notifyRideCompleted(updated);
         return toResponse(updated);
     }
@@ -223,7 +225,9 @@ public class BookingService {
         booking.setStatus(BookingStatus.CANCELLED);
         booking.setCancellationReason(reason);
         booking.setCancelledAt(LocalDateTime.now());
-        return toResponse(bookingRepository.save(booking));
+        Booking saved = bookingRepository.save(booking);
+        trackingService.clearTrackingCache(bookingId);
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)

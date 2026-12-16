@@ -55,8 +55,8 @@ export function resolveReviewOptions(booking: Booking, currentUserId: number): R
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="container review-container page-transition">
-      <div class="card p-4 mx-auto max-w-lg">
+    <div class="container review-container animate-fade-up">
+      <div class="card review-card max-w-lg">
         <h2>Leave a Review</h2>
         <p class="text-secondary mb-4">
           Rate your experience for booking {{ booking ? booking.bookingCode : '#' + bookingId }}
@@ -64,14 +64,14 @@ export function resolveReviewOptions(booking: Booking, currentUserId: number): R
 
         <div *ngIf="loading" class="text-secondary mb-4">Loading booking details...</div>
 
-        <div *ngIf="!loading && allReviewed" class="alert-info mb-4">
+        <div *ngIf="!loading && allReviewed" class="alert alert-info mb-4">
           You have already submitted all available reviews for this booking.
         </div>
 
         <form *ngIf="!loading" (ngSubmit)="submit()" #reviewForm="ngForm">
           <div class="form-group mb-4">
             <label class="form-label">Review Type</label>
-            <select class="form-control" [(ngModel)]="reviewData.reviewType" name="reviewType" required>
+            <select class="form-input" [(ngModel)]="reviewData.reviewType" name="reviewType" required>
               <option *ngFor="let opt of reviewOptions" [value]="opt.value" [disabled]="opt.disabled">
                 {{ opt.label }}{{ opt.disabled ? ' (Already Reviewed)' : '' }}
               </option>
@@ -91,11 +91,11 @@ export function resolveReviewOptions(booking: Booking, currentUserId: number): R
 
           <div class="form-group mb-4">
             <label class="form-label">Comment (Optional)</label>
-            <textarea class="form-control" rows="4" [(ngModel)]="reviewData.comment" name="comment" placeholder="Tell us about your experience..."></textarea>
+            <textarea class="form-input" rows="4" [(ngModel)]="reviewData.comment" name="comment" placeholder="Tell us about your experience..."></textarea>
           </div>
 
-          <div class="actions flex gap-3 mt-4">
-            <button type="button" class="btn btn-outline flex-1" (click)="cancel()">Cancel</button>
+          <div class="actions-row mt-4">
+            <button type="button" class="btn btn-ghost flex-1" (click)="cancel()">Cancel</button>
             <button type="submit" class="btn btn-primary flex-1"
                     [disabled]="reviewForm.invalid || submitting || allReviewed || reviewData.rating === 0">
               {{ submitting ? 'Submitting...' : 'Submit Review' }}
@@ -107,20 +107,20 @@ export function resolveReviewOptions(booking: Booking, currentUserId: number): R
   `,
   styles: [`
     .review-container { padding: 40px 15px; }
+    .review-card { margin: 0 auto; padding: 28px; }
     .max-w-lg { max-width: 500px; }
     h2 { font-size: 1.8rem; margin-bottom: 0.5rem; }
     
     .star-rating {
       display: flex; gap: 10px; font-size: 2.5rem; cursor: pointer;
     }
-    .star { color: var(--glass-border); transition: color 0.2s; }
+    .star { color: var(--glass-border); transition: color 0.2s, transform 0.2s; }
     .star.active { color: #f1c40f; }
     .star:hover { transform: scale(1.1); }
-    .alert-info {
-      padding: 12px 14px; border-radius: 8px;
-      background: rgba(46, 204, 113, 0.12); color: #2ecc71; font-size: 0.9rem;
-    }
     
+    .mb-4 { margin-bottom: 1.5rem; }
+    .mt-4 { margin-top: 1.5rem; }
+    .actions-row { display: flex; gap: 12px; }
     .flex-1 { flex: 1; }
   `]
 })

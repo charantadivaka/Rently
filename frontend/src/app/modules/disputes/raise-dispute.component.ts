@@ -11,15 +11,15 @@ import { DisputeRequest } from '../../core/models/models';
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="container dispute-container page-transition">
-      <div class="card p-4 mx-auto max-w-lg">
+    <div class="container dispute-container animate-fade-up">
+      <div class="card dispute-card max-w-lg">
         <h2 class="text-danger">Raise a Dispute</h2>
         <p class="text-secondary mb-4">Report an issue for booking #{{ bookingId }}</p>
 
         <form (ngSubmit)="submit()" #disputeForm="ngForm">
           <div class="form-group mb-4">
             <label class="form-label">Reason</label>
-            <select class="form-control" [(ngModel)]="disputeData.reason" name="reason" required>
+            <select class="form-input" [(ngModel)]="disputeData.reason" name="reason" required>
               <option value="" disabled selected>Select a reason</option>
               <option value="VEHICLE_DAMAGE">Vehicle Damage</option>
               <option value="PAYMENT_ISSUE">Payment Issue</option>
@@ -31,7 +31,7 @@ import { DisputeRequest } from '../../core/models/models';
 
           <div class="form-group mb-4">
             <label class="form-label">Description</label>
-            <textarea class="form-control" rows="5" [(ngModel)]="disputeData.description" name="description" required 
+            <textarea class="form-input" rows="5" [(ngModel)]="disputeData.description" name="description" required 
                       placeholder="Please provide detailed information about the issue..."></textarea>
           </div>
 
@@ -39,8 +39,8 @@ import { DisputeRequest } from '../../core/models/models';
             <small><strong>Note:</strong> Raising a dispute will notify the admin team. False claims may result in account suspension.</small>
           </div>
 
-          <div class="actions flex gap-3 mt-4">
-            <button type="button" class="btn btn-outline flex-1" (click)="cancel()">Cancel</button>
+          <div class="actions-row mt-4">
+            <button type="button" class="btn btn-ghost flex-1" (click)="cancel()">Cancel</button>
             <button type="submit" class="btn btn-danger flex-1" [disabled]="disputeForm.invalid || submitting">
               {{ submitting ? 'Submitting...' : 'Submit Dispute' }}
             </button>
@@ -51,28 +51,12 @@ import { DisputeRequest } from '../../core/models/models';
   `,
   styles: [`
     .dispute-container { padding: 40px 15px; }
+    .dispute-card { margin: 0 auto; padding: 28px; }
     .max-w-lg { max-width: 500px; }
     h2 { font-size: 1.8rem; margin-bottom: 0.5rem; }
-    .text-danger { color: var(--danger); }
-    .btn-danger {
-      background: var(--danger);
-      color: white;
-      border: none;
-      padding: 10px 20px;
-      border-radius: 8px;
-      cursor: pointer;
-      font-weight: 600;
-    }
-    .btn-danger:hover { opacity: 0.9; }
-    .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
-    
-    .alert-warning {
-      background: rgba(241, 196, 15, 0.15);
-      border: 1px solid rgba(241, 196, 15, 0.3);
-      padding: 12px;
-      border-radius: 8px;
-      color: #f1c40f;
-    }
+    .mb-4 { margin-bottom: 1.5rem; }
+    .mt-4 { margin-top: 1.5rem; }
+    .actions-row { display: flex; gap: 12px; }
     .flex-1 { flex: 1; }
   `]
 })

@@ -37,6 +37,18 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByOwnerId(Long ownerId);
 
+    long countByOwnerId(Long ownerId);
+
+    @Query("SELECT COALESCE(SUM(b.ownerPayout), 0) FROM Booking b " +
+           "WHERE b.owner.id = :ownerId AND b.status = com.rently.model.enums.BookingStatus.COMPLETED")
+    BigDecimal sumCompletedOwnerPayoutByOwnerId(@Param("ownerId") Long ownerId);
+
+    @Query("SELECT FUNCTION('DATE_FORMAT', b.endTime, '%Y-%m'), COALESCE(SUM(b.ownerPayout), 0) " +
+           "FROM Booking b WHERE b.owner.id = :ownerId AND b.status = com.rently.model.enums.BookingStatus.COMPLETED " +
+           "GROUP BY FUNCTION('DATE_FORMAT', b.endTime, '%Y-%m') " +
+           "ORDER BY FUNCTION('DATE_FORMAT', b.endTime, '%Y-%m') ASC")
+    List<Object[]> sumMonthlyCompletedPayoutByOwnerId(@Param("ownerId") Long ownerId);
+
     List<Booking> findByVehicleIdAndStatusIn(Long vehicleId, List<BookingStatus> statuses);
 
     long countByStatusIn(List<BookingStatus> statuses);

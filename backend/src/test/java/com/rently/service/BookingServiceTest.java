@@ -70,6 +70,9 @@ class BookingServiceTest {
     @Mock
     private PaymentService paymentService;
 
+    @Mock
+    private TrackingService trackingService;
+
     @InjectMocks
     private BookingService bookingService;
 
@@ -327,6 +330,7 @@ class BookingServiceTest {
 
         assertEquals("CANCELLED", resp.getStatus());
         verify(paymentService, never()).refundPayment(anyLong());
+        verify(trackingService).clearTrackingCache(62L);
     }
 
     @Test

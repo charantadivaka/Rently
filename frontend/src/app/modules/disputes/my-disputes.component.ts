@@ -10,27 +10,27 @@ import { ToastService } from '../../core/services/toast.service';
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: `
-    <div class="container disputes-container page-transition">
-      <div class="flex-between align-center mb-4">
+    <div class="container disputes-container animate-fade-up">
+      <div class="header-row mb-4">
         <h2>My Disputes</h2>
       </div>
 
-      <div class="card p-4">
-        <div *ngIf="loading" class="text-center py-5">
-          <div class="spinner"></div>
+      <div class="card disputes-card">
+        <div *ngIf="loading" class="loading-state">
+          <div class="spinner" style="margin: 0 auto;"></div>
           <p class="mt-2 text-secondary">Loading disputes...</p>
         </div>
 
-        <div *ngIf="!loading && disputes.length === 0" class="empty-state text-center py-5">
-          <div class="empty-icon">🤝</div>
+        <div *ngIf="!loading && disputes.length === 0" class="empty-state">
+          <span class="empty-icon">🤝</span>
           <h3>No Disputes Found</h3>
           <p class="text-secondary">You haven't raised any disputes.</p>
         </div>
 
         <div *ngIf="!loading && disputes.length > 0" class="dispute-list">
-          <div *ngFor="let dispute of disputes" class="dispute-item flex-between align-center p-3 mb-3">
+          <div *ngFor="let dispute of disputes" class="dispute-item flex-between mb-3">
             <div class="dispute-info">
-              <div class="flex align-center gap-2 mb-1">
+              <div class="dispute-title-row mb-1">
                 <strong>Booking #{{ dispute.booking.id }}</strong>
                 <span class="badge" [ngClass]="dispute.status.toLowerCase()">{{ dispute.status }}</span>
               </div>
@@ -39,7 +39,7 @@ import { ToastService } from '../../core/services/toast.service';
               </p>
             </div>
             
-            <a [routerLink]="['/disputes', dispute.id]" class="btn btn-outline btn-sm">View Details</a>
+            <a [routerLink]="['/disputes', dispute.id]" class="btn btn-ghost btn-sm">View Details</a>
           </div>
         </div>
       </div>
@@ -47,36 +47,33 @@ import { ToastService } from '../../core/services/toast.service';
   `,
   styles: [`
     .disputes-container { padding: 40px 15px; }
+    .header-row { display: flex; align-items: center; justify-content: space-between; }
+    .disputes-card { padding: 24px; }
+    .loading-state { text-align: center; padding: 3rem 0; }
     
     .dispute-item {
       border: 1px solid var(--glass-border);
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
       background: rgba(255, 255, 255, 0.02);
+      padding: 16px;
+      gap: 16px;
+      flex-wrap: wrap;
       transition: all 0.2s;
     }
     .dispute-item:hover { border-color: var(--primary-light); background: rgba(255, 255, 255, 0.05); }
+    .dispute-title-row { display: flex; align-items: center; gap: 10px; }
     
-    .badge {
-      padding: 3px 8px;
-      border-radius: 12px;
-      font-size: 0.7rem;
-      font-weight: 600;
-      text-transform: uppercase;
-    }
+    .badge { font-size: 0.72rem; text-transform: uppercase; }
     .pending { background: rgba(241, 196, 15, 0.15); color: #f1c40f; }
     .resolved { background: rgba(46, 204, 113, 0.15); color: #2ecc71; }
     .rejected { background: rgba(231, 76, 60, 0.15); color: #e74c3c; }
 
-    .empty-state { padding: 3rem; }
-    .empty-icon { font-size: 3rem; margin-bottom: 1rem; opacity: 0.7; }
-    
+    .empty-icon { font-size: 3rem; }
+    .text-sm { font-size: 0.875rem; }
     .mb-0 { margin-bottom: 0; }
     .mb-1 { margin-bottom: 0.25rem; }
     .mb-3 { margin-bottom: 1rem; }
     .mb-4 { margin-bottom: 1.5rem; }
-    .p-3 { padding: 1rem; }
-    .p-4 { padding: 1.5rem; }
-    .py-5 { padding-top: 3rem; padding-bottom: 3rem; }
     .mt-2 { margin-top: 0.5rem; }
   `]
 })
