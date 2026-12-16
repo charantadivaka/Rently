@@ -80,8 +80,11 @@ public class BookingService {
             throw new BusinessException("Vehicle is already booked for the selected time slot");
         }
 
-        // Calculate pricing
+        // Validate minimum duration and calculate pricing
         long minutes = Duration.between(req.getStartTime(), req.getEndTime()).toMinutes();
+        if (minutes < 30) {
+            throw new BusinessException("Minimum booking duration is 30 minutes");
+        }
         BigDecimal hours = BigDecimal.valueOf(minutes).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
         BigDecimal baseAmount = vehicle.getBasePricePerHour().multiply(hours).setScale(2, RoundingMode.HALF_UP);
 
@@ -156,7 +159,7 @@ public class BookingService {
         if (LocalDateTime.now().isBefore(booking.getStartTime())) {
             throw new BusinessException("Cannot start ride before the scheduled start time");
         }
-        if (inspectionRepository.findByBookingIdAndInspectionType(bookingId, "PRE").isEmpty()) {
+        if (!inspectionRepository.existsByBookingIdAndInspectionType(bookingId, "PRE")) {
             throw new BusinessException("Pre-ride inspection must be submitted before starting the ride");
         }
         booking.setStatus(BookingStatus.ACTIVE);
@@ -171,7 +174,7 @@ public class BookingService {
         if (booking.getStatus() != BookingStatus.ACTIVE) {
             throw new BusinessException("Booking must be ACTIVE to complete");
         }
-        if (inspectionRepository.findByBookingIdAndInspectionType(bookingId, "POST").isEmpty()) {
+        if (!inspectionRepository.existsByBookingIdAndInspectionType(bookingId, "POST")) {
             throw new BusinessException("Post-ride inspection must be submitted before completing the ride");
         }
         booking.setStatus(BookingStatus.COMPLETED);

@@ -194,6 +194,28 @@ class BookingServiceTest {
     }
 
     @Test
+    void testCreateBookingRejectsDurationUnder30Minutes() {
+        BookingRequest req = new BookingRequest();
+        req.setVehicleId(1L);
+        LocalDateTime start = LocalDateTime.now().plusDays(1);
+        req.setStartTime(start);
+        req.setEndTime(start.plusMinutes(20));
+
+        when(userRepository.findByEmail(anyString())).thenReturn(Optional.of(renter));
+        when(vehicleRepository.findByIdForUpdate(anyLong())).thenReturn(Optional.of(vehicle));
+        when(vehicleAvailabilityRepository.existsBlockedWindow(eq(1L), any(LocalDateTime.class), any(LocalDateTime.class)))
+                .thenReturn(false);
+        when(bookingRepository.existsConflictingBooking(eq(1L), any(LocalDateTime.class), any(LocalDateTime.class), anyList()))
+                .thenReturn(false);
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                bookingService.createBooking(req, "renter@test.com"));
+
+        assertTrue(exception.getMessage().contains("Minimum booking duration is 30 minutes"));
+        verify(bookingRepository, never()).save(any(Booking.class));
+    }
+
+    @Test
     void testConfirmBookingSucceedsAndNotifiesRenter() {
         Booking pending = Booking.builder()
                 .id(5L)
@@ -255,7 +277,7 @@ class BookingServiceTest {
         when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
         when(paymentRepository.findByBookingIdAndPaymentTypeAndStatus(6L, "BOOKING", "SUCCESS"))
                 .thenReturn(Optional.of(Payment.builder().id(88L).status("SUCCESS").build()));
-        when(inspectionRepository.findByBookingIdAndInspectionType(6L, "PRE")).thenReturn(Optional.empty());
+        when(inspectionRepository.existsByBookingIdAndInspectionType(6L, "PRE")).thenReturn(false);
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> bookingService.startRide(6L, "renter@test.com"));
@@ -335,7 +357,7 @@ class BookingServiceTest {
 
         when(bookingRepository.findById(7L)).thenReturn(Optional.of(active));
         when(userRepository.findByEmail("owner@test.com")).thenReturn(Optional.of(owner));
-        when(inspectionRepository.findByBookingIdAndInspectionType(7L, "POST")).thenReturn(Optional.empty());
+        when(inspectionRepository.existsByBookingIdAndInspectionType(7L, "POST")).thenReturn(false);
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> bookingService.completeRide(7L, "owner@test.com"));

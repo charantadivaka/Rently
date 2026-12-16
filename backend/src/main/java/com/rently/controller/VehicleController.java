@@ -7,6 +7,11 @@ import com.rently.service.VehicleService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +23,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.*;
 
@@ -25,6 +31,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
+@Validated
 @RestController
 @RequestMapping("/v1/vehicles")
 @RequiredArgsConstructor
@@ -46,9 +53,18 @@ public class VehicleController {
     @GetMapping("/nearby")
     @Operation(summary = "Find vehicles near a GPS coordinate (within radius km)")
     public ResponseEntity<List<VehicleResponse>> nearby(
-            @RequestParam double lat,
-            @RequestParam double lng,
-            @RequestParam(defaultValue = "10") double radius) {
+            @RequestParam
+            @DecimalMin(value = "-90.0", message = "Latitude must be >= -90")
+            @DecimalMax(value = "90.0", message = "Latitude must be <= 90")
+            double lat,
+            @RequestParam
+            @DecimalMin(value = "-180.0", message = "Longitude must be >= -180")
+            @DecimalMax(value = "180.0", message = "Longitude must be <= 180")
+            double lng,
+            @RequestParam(defaultValue = "10")
+            @DecimalMin(value = "0.1", message = "Radius must be positive")
+            @DecimalMax(value = "500.0", message = "Radius must not exceed 500 km")
+            double radius) {
         return ResponseEntity.ok(vehicleService.nearby(lat, lng, radius));
     }
 
@@ -62,22 +78,22 @@ public class VehicleController {
     @PreAuthorize("hasAnyRole('OWNER', 'BOTH', 'ADMIN')")
     @Operation(summary = "Create a new vehicle listing with photos")
     public ResponseEntity<VehicleResponse> createVehicle(
-            @RequestParam String vehicleType,
-            @RequestParam String brand,
-            @RequestParam String model,
-            @RequestParam int year,
+            @RequestParam @NotBlank(message = "Vehicle type is required") String vehicleType,
+            @RequestParam @NotBlank(message = "Brand is required") String brand,
+            @RequestParam @NotBlank(message = "Model is required") String model,
+            @RequestParam @Min(value = 1980, message = "Year must be 1980 or later") @Max(value = 2100, message = "Year is invalid") int year,
             @RequestParam(required = false) String color,
-            @RequestParam String licensePlate,
+            @RequestParam @NotBlank(message = "License plate is required") String licensePlate,
             @RequestParam(defaultValue = "PETROL") String fuelType,
             @RequestParam(defaultValue = "MANUAL") String transmission,
-            @RequestParam(defaultValue = "2") int seatingCapacity,
-            @RequestParam BigDecimal basePricePerHour,
-            @RequestParam(defaultValue = "500.00") BigDecimal securityDeposit,
-            @RequestParam String locationAddress,
-            @RequestParam(required = false) BigDecimal locationLat,
-            @RequestParam(required = false) BigDecimal locationLng,
+            @RequestParam(defaultValue = "2") @Min(value = 1, message = "Seating capacity must be at least 1") @Max(value = 50, message = "Seating capacity cannot exceed 50") int seatingCapacity,
+            @RequestParam @DecimalMin(value = "1.00", message = "Price per hour must be at least 1.00") BigDecimal basePricePerHour,
+            @RequestParam(defaultValue = "500.00") @DecimalMin(value = "0.00", message = "Security deposit cannot be negative") BigDecimal securityDeposit,
+            @RequestParam @NotBlank(message = "Location address is required") String locationAddress,
+            @RequestParam(required = false) @DecimalMin(value = "-90.0", message = "Latitude must be >= -90") @DecimalMax(value = "90.0", message = "Latitude must be <= 90") BigDecimal locationLat,
+            @RequestParam(required = false) @DecimalMin(value = "-180.0", message = "Longitude must be >= -180") @DecimalMax(value = "180.0", message = "Longitude must be <= 180") BigDecimal locationLng,
             @RequestParam(required = false) String description,
-            @RequestParam(defaultValue = "0") int primaryIndex,
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "Primary image index cannot be negative") int primaryIndex,
             @RequestPart("images") List<MultipartFile> images,
             @AuthenticationPrincipal UserDetails userDetails) {
 

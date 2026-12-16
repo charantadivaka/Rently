@@ -1,5 +1,6 @@
 package com.rently.dto.vehicle;
 
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import lombok.Data;
 
@@ -14,8 +15,15 @@ public class UpdateVehicleRequest {
     private BigDecimal securityDeposit;
 
     private String locationAddress;
+
+    @DecimalMin(value = "-90.0", message = "Latitude must be >= -90")
+    @DecimalMax(value = "90.0", message = "Latitude must be <= 90")
     private BigDecimal locationLat;
+
+    @DecimalMin(value = "-180.0", message = "Longitude must be >= -180")
+    @DecimalMax(value = "180.0", message = "Longitude must be <= 180")
     private BigDecimal locationLng;
+
     private String description;
     private String color;
     private Boolean available;

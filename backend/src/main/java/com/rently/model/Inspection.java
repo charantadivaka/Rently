@@ -2,6 +2,7 @@ package com.rently.model;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
@@ -40,6 +41,7 @@ public class Inspection {
     @Builder.Default private boolean renterSigned = false;
 
     @OneToMany(mappedBy = "inspection", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @BatchSize(size = 25)
     @Builder.Default private List<InspectionMedia> mediaList = new ArrayList<>();
 
     @CreationTimestamp

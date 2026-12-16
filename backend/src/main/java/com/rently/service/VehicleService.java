@@ -81,6 +81,33 @@ public class VehicleService {
             throw new BusinessException("Primary image index is out of range");
         }
 
+        int maxYear = LocalDateTime.now().getYear() + 1;
+        if (year < 1980 || year > maxYear) {
+            throw new BusinessException("Vehicle year must be between 1980 and " + maxYear);
+        }
+
+        if (seatingCapacity < 1 || seatingCapacity > 50) {
+            throw new BusinessException("Seating capacity must be between 1 and 50");
+        }
+
+        if (basePricePerHour == null || basePricePerHour.compareTo(BigDecimal.ONE) < 0) {
+            throw new BusinessException("Price per hour must be at least 1.00");
+        }
+
+        if (securityDeposit != null && securityDeposit.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException("Security deposit cannot be negative");
+        }
+
+        if (locationLat != null && (locationLat.compareTo(BigDecimal.valueOf(-90)) < 0
+                || locationLat.compareTo(BigDecimal.valueOf(90)) > 0)) {
+            throw new BusinessException("Latitude must be between -90 and 90");
+        }
+
+        if (locationLng != null && (locationLng.compareTo(BigDecimal.valueOf(-180)) < 0
+                || locationLng.compareTo(BigDecimal.valueOf(180)) > 0)) {
+            throw new BusinessException("Longitude must be between -180 and 180");
+        }
+
         User owner = userRepository.findByEmail(ownerEmail)
                 .orElseThrow(() -> new BusinessException("User not found"));
 

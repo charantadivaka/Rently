@@ -70,9 +70,10 @@ public class InspectionService {
             throw new BusinessException("Invalid inspection type: " + inspectionType);
         }
 
-        // Check no duplicate
-        if (inspectionRepository.findByBookingIdAndInspectionType(bookingId, inspectionType).isPresent()) {
-            throw new BusinessException(inspectionType + " inspection already submitted for this booking");
+        // Check no duplicate submission by the same participant for this inspection stage
+        if (inspectionRepository.existsByBookingIdAndInspectionTypeAndSubmittedById(
+                bookingId, inspectionType, user.getId())) {
+            throw new BusinessException("You have already submitted a " + inspectionType + " inspection for this booking");
         }
 
         Inspection inspection = Inspection.builder()
@@ -81,6 +82,8 @@ public class InspectionService {
                 .submittedBy(user)
                 .notes(notes)
                 .damageFound(damageFound)
+                .ownerSigned(isOwner)
+                .renterSigned(isRenter)
                 .build();
 
         for (MultipartFile file : files) {
@@ -97,11 +100,15 @@ public class InspectionService {
 
         Inspection saved = inspectionRepository.save(inspection);
 
-        // If POST inspection found damage, raise dispute flag on booking & create pending dispute
+        // If POST inspection found damage, raise dispute flag on booking & create pending damage dispute
         if ("POST".equals(inspectionType) && damageFound) {
             booking.setStatus(BookingStatus.DISPUTED);
             bookingRepository.save(booking);
-            if (disputeRepository.findByBookingId(bookingId).isEmpty()) {
+            boolean hasOpenDamageDispute = disputeRepository.findByBookingId(bookingId).stream()
+                    .anyMatch(d -> "DAMAGE".equalsIgnoreCase(d.getType())
+                            && !"RESOLVED".equalsIgnoreCase(d.getStatus())
+                            && !"REJECTED".equalsIgnoreCase(d.getStatus()));
+            if (!hasOpenDamageDispute) {
                 User againstUser = isRenter ? booking.getOwner() : booking.getRenter();
                 disputeRepository.save(Dispute.builder()
                         .booking(booking)

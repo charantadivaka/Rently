@@ -140,4 +140,13 @@ class SecurityWebMvcTest {
                         .content("{}"))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void nearbyVehicles_invalidLatitude_returns400() throws Exception {
+        mockMvc.perform(get("/v1/vehicles/nearby")
+                        .param("lat", "95.0")
+                        .param("lng", "77.5")
+                        .param("radius", "10"))
+                .andExpect(status().isBadRequest());
+    }
 }
