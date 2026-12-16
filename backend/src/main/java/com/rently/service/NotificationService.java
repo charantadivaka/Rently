@@ -4,11 +4,11 @@ import com.rently.dto.notification.EmailNotificationEvent;
 import com.rently.model.Booking;
 import com.rently.model.User;
 import com.rently.model.Vehicle;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -28,6 +28,30 @@ public class NotificationService {
 
     @Value("${twilio.from-number:}")
     private String twilioFrom;
+
+    private volatile boolean twilioConfigured;
+
+    @PostConstruct
+    public void initTwilio() {
+        boolean hasAll = hasText(twilioSid) && hasText(twilioToken) && hasText(twilioFrom);
+        if (!hasAll) {
+            twilioConfigured = false;
+            log.warn("Twilio SMS disabled — one or more required properties (sid, token, from-number) are missing");
+            return;
+        }
+        try {
+            initTwilioClient(twilioSid, twilioToken);
+            twilioConfigured = true;
+            log.info("Twilio SMS client initialized for sender {}", twilioFrom);
+        } catch (Exception ex) {
+            twilioConfigured = false;
+            log.error("Failed to initialize Twilio SDK: {}", ex.getMessage());
+        }
+    }
+
+    public boolean isTwilioConfigured() {
+        return twilioConfigured;
+    }
 
     public void notifyNewBooking(Booking booking) {
         if (booking == null || booking.getOwner() == null) {
@@ -120,28 +144,40 @@ public class NotificationService {
         }
     }
 
-    @Async
-    public void sendSosSmS(String toPhone, String contactName, String renterName,
-                            BigDecimal lat, BigDecimal lng) {
-        if (twilioSid == null || twilioSid.isBlank()) {
+    public boolean sendSosSmS(String toPhone, String contactName, String renterName,
+                              BigDecimal lat, BigDecimal lng) {
+        if (!twilioConfigured) {
             log.warn("Twilio not configured — SOS SMS not sent to {}", toPhone);
-            return;
+            return false;
         }
         try {
-            com.twilio.Twilio.init(twilioSid, twilioToken);
             String body = String.format(
                     "🆘 EMERGENCY ALERT from Rently!\n%s has triggered an SOS.\nLocation: https://maps.google.com/?q=%s,%s\nPlease call them immediately.",
                     renterName, lat, lng
             );
-            com.twilio.rest.api.v2010.account.Message.creator(
-                    new com.twilio.type.PhoneNumber(toPhone),
-                    new com.twilio.type.PhoneNumber(twilioFrom),
-                    body
-            ).create();
+            createTwilioMessage(toPhone, body);
             log.info("SOS SMS sent to {}", toPhone);
+            return true;
         } catch (Exception ex) {
             log.error("Failed to send SOS SMS: {}", ex.getMessage());
+            return false;
         }
+    }
+
+    protected void initTwilioClient(String accountSid, String authToken) {
+        com.twilio.Twilio.init(accountSid, authToken);
+    }
+
+    protected void createTwilioMessage(String toPhone, String body) {
+        com.twilio.rest.api.v2010.account.Message.creator(
+                new com.twilio.type.PhoneNumber(toPhone),
+                new com.twilio.type.PhoneNumber(twilioFrom),
+                body
+        ).create();
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     public void notifyNewChatMessage(User receiver, String senderName) {

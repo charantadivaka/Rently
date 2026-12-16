@@ -136,4 +136,40 @@ class TrackingServiceTest {
         assertNotNull(liveLocTx);
         assertTrue(liveLocTx.readOnly());
     }
+
+    @Test
+    void triggerSosMarksEmergencyContactNotifiedOnlyWhenSmsSucceeds() {
+        renter.setEmergencyContactPhone("+919876543210");
+        renter.setEmergencyContactName("Emergency Contact");
+
+        SosRequest req = new SosRequest();
+        req.setBookingId(10L);
+        req.setLat(new BigDecimal("12.9716"));
+        req.setLng(new BigDecimal("77.5946"));
+
+        when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
+        when(bookingRepository.findWithParticipantsById(10L)).thenReturn(Optional.of(booking));
+        when(sosEventRepository.findByBookingIdAndStatus(10L, "ACTIVE")).thenReturn(Optional.empty());
+        when(sosEventRepository.save(any(SosEvent.class))).thenAnswer(inv -> {
+            SosEvent s = inv.getArgument(0);
+            s.setId(55L);
+            return s;
+        });
+
+        when(notificationService.sendSosSmS(
+                eq("+919876543210"), eq("Emergency Contact"), eq("Renter"), any(), any()))
+                .thenReturn(false);
+
+        SosEventDto failedSmsDto = trackingService.triggerSos(req, "renter@test.com");
+        assertFalse(failedSmsDto.isEmergencyContactNotified());
+        verify(sosEventRepository, times(1)).save(any(SosEvent.class));
+
+        when(notificationService.sendSosSmS(
+                eq("+919876543210"), eq("Emergency Contact"), eq("Renter"), any(), any()))
+                .thenReturn(true);
+
+        SosEventDto succeededSmsDto = trackingService.triggerSos(req, "renter@test.com");
+        assertTrue(succeededSmsDto.isEmergencyContactNotified());
+        verify(sosEventRepository, times(3)).save(any(SosEvent.class));
+    }
 }

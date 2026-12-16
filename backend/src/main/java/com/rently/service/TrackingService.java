@@ -151,17 +151,19 @@ public class TrackingService {
                 "status", "ACTIVE"
         ));
 
-        // Send SMS to emergency contact
+        // Send SMS to emergency contact; mark notified only when delivery succeeds
         String emergencyPhone = triggeredBy.getEmergencyContactPhone();
         if (emergencyPhone != null && !emergencyPhone.isBlank()) {
-            notificationService.sendSosSmS(
+            boolean notified = notificationService.sendSosSmS(
                     emergencyPhone,
                     triggeredBy.getEmergencyContactName(),
                     triggeredBy.getName(),
                     req.getLat(), req.getLng()
             );
-            saved.setEmergencyContactNotified(true);
-            sosEventRepository.save(saved);
+            if (notified) {
+                saved.setEmergencyContactNotified(true);
+                saved = sosEventRepository.save(saved);
+            }
         }
 
         log.warn("🆘 SOS triggered by {} for booking {}", triggeredBy.getName(), req.getBookingId());

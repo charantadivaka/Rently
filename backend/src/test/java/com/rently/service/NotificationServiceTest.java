@@ -87,4 +87,53 @@ class NotificationServiceTest {
         assertDoesNotThrow(() ->
                 listener.onEmailNotification(new EmailNotificationEvent("user@test.com", "Subj", "Body")));
     }
+
+    @Test
+    void initTwilioRequiresAllThreeCredentialsAndSendSosReturnsDeliveryStatus() {
+        NotificationService unconfigured = new NotificationService(eventPublisher);
+        ReflectionTestUtils.setField(unconfigured, "twilioSid", "AC123");
+        ReflectionTestUtils.setField(unconfigured, "twilioToken", "");
+        ReflectionTestUtils.setField(unconfigured, "twilioFrom", "+15005550006");
+        unconfigured.initTwilio();
+
+        assertFalse(unconfigured.isTwilioConfigured());
+        assertFalse(unconfigured.sendSosSmS(
+                "+919999999999", "Mom", "Renter", new BigDecimal("12.97"), new BigDecimal("77.59")));
+
+        final boolean[] shouldFail = {false};
+        final int[] initCalls = {0};
+        final int[] sendCalls = {0};
+
+        NotificationService configured = new NotificationService(eventPublisher) {
+            @Override
+            protected void initTwilioClient(String accountSid, String authToken) {
+                initCalls[0]++;
+            }
+
+            @Override
+            protected void createTwilioMessage(String toPhone, String body) {
+                sendCalls[0]++;
+                if (shouldFail[0]) {
+                    throw new RuntimeException("Twilio gateway error");
+                }
+            }
+        };
+        ReflectionTestUtils.setField(configured, "twilioSid", "AC123");
+        ReflectionTestUtils.setField(configured, "twilioToken", "secret-token");
+        ReflectionTestUtils.setField(configured, "twilioFrom", "+15005550006");
+        configured.initTwilio();
+
+        assertTrue(configured.isTwilioConfigured());
+        assertEquals(1, initCalls[0]);
+
+        assertTrue(configured.sendSosSmS(
+                "+919999999999", "Mom", "Renter", new BigDecimal("12.97"), new BigDecimal("77.59")));
+        assertEquals(1, initCalls[0]);
+        assertEquals(1, sendCalls[0]);
+
+        shouldFail[0] = true;
+        assertFalse(configured.sendSosSmS(
+                "+919999999999", "Mom", "Renter", new BigDecimal("12.97"), new BigDecimal("77.59")));
+        assertEquals(2, sendCalls[0]);
+    }
 }
