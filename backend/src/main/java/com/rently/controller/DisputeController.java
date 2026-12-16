@@ -2,6 +2,7 @@ package com.rently.controller;
 
 import com.rently.dto.dispute.DisputeRequest;
 import com.rently.dto.dispute.DisputeResponse;
+import com.rently.dto.dispute.ResolveDisputeRequest;
 import com.rently.service.DisputeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -14,7 +15,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 
 
 @RestController
@@ -51,9 +51,9 @@ public class DisputeController {
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Resolve a dispute (Admin only)")
     public ResponseEntity<Void> resolveDispute(@PathVariable Long id,
-            @RequestBody Map<String, String> body,
+            @Valid @RequestBody ResolveDisputeRequest req,
             @AuthenticationPrincipal UserDetails userDetails) {
-        disputeService.resolveDispute(id, body.get("resolution"), userDetails.getUsername());
+        disputeService.resolveDispute(id, req.getResolution().trim(), userDetails.getUsername());
         return ResponseEntity.ok().build();
     }
 }

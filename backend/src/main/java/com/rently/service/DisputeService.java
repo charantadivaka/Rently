@@ -6,12 +6,14 @@ import com.rently.exception.BusinessException;
 import com.rently.exception.ForbiddenException;
 import com.rently.model.Booking;
 import com.rently.model.Dispute;
+import com.rently.model.Vehicle;
 import com.rently.model.enums.BookingStatus;
 import com.rently.model.enums.UserRole;
 import com.rently.model.User;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.DisputeRepository;
 import com.rently.repository.UserRepository;
+import com.rently.repository.VehicleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,7 @@ public class DisputeService {
     private final DisputeRepository disputeRepository;
     private final BookingRepository bookingRepository;
     private final UserRepository userRepository;
+    private final VehicleRepository vehicleRepository;
 
     @Transactional
     public void raiseDispute(DisputeRequest req, String userEmail) {
@@ -43,6 +46,20 @@ public class DisputeService {
             throw new ForbiddenException("Only the owner or renter can raise a dispute for this booking");
         }
 
+        if (booking.getStatus() != BookingStatus.CONFIRMED
+                && booking.getStatus() != BookingStatus.ACTIVE
+                && booking.getStatus() != BookingStatus.COMPLETED) {
+            throw new BusinessException("Disputes can only be raised for CONFIRMED, ACTIVE, or COMPLETED bookings");
+        }
+
+        boolean hasOpenDispute = disputeRepository.findByBookingId(booking.getId()).stream()
+                .anyMatch(d -> "PENDING".equalsIgnoreCase(d.getStatus())
+                        || "IN_REVIEW".equalsIgnoreCase(d.getStatus())
+                        || "OPEN".equalsIgnoreCase(d.getStatus()));
+        if (hasOpenDispute) {
+            throw new BusinessException("An open dispute already exists for this booking");
+        }
+
         User againstUser = isRenter ? booking.getOwner() : booking.getRenter();
 
         Dispute dispute = Dispute.builder()
@@ -50,8 +67,8 @@ public class DisputeService {
                 .raisedBy(user)
                 .againstUser(againstUser)
                 .type(mapDisputeType(req.getReason()))
-                .reason(req.getReason())
-                .description(req.getDescription())
+                .reason(req.getReason().trim())
+                .description(req.getDescription().trim())
                 .status("PENDING")
                 .build();
 
@@ -70,6 +87,10 @@ public class DisputeService {
 
     @Transactional
     public void resolveDispute(Long disputeId, String resolution, String adminEmail) {
+        if (resolution == null || resolution.isBlank()) {
+            throw new BusinessException("Resolution notes are required");
+        }
+
         // Admin authorization is handled by Spring Security @PreAuthorize on controller
         User admin = userRepository.findByEmail(adminEmail)
                 .orElseThrow(() -> new BusinessException("Admin user not found"));
@@ -77,12 +98,12 @@ public class DisputeService {
         Dispute dispute = disputeRepository.findById(disputeId)
                 .orElseThrow(() -> new BusinessException("Dispute not found"));
 
-        if ("RESOLVED".equals(dispute.getStatus())) {
-            throw new BusinessException("Dispute is already resolved");
+        if ("RESOLVED".equalsIgnoreCase(dispute.getStatus()) || "REJECTED".equalsIgnoreCase(dispute.getStatus())) {
+            throw new BusinessException("Dispute is already finalized");
         }
 
         dispute.setStatus("RESOLVED");
-        dispute.setAdminResolution(resolution);
+        dispute.setAdminResolution(resolution.trim());
         dispute.setResolvedBy(admin);
         dispute.setResolvedAt(LocalDateTime.now());
 
@@ -92,6 +113,11 @@ public class DisputeService {
         if (booking != null && booking.getStatus() == BookingStatus.DISPUTED) {
             booking.setStatus(BookingStatus.COMPLETED);
             bookingRepository.save(booking);
+            Vehicle vehicle = booking.getVehicle();
+            if (vehicle != null) {
+                vehicle.setTotalTrips(vehicle.getTotalTrips() + 1);
+                vehicleRepository.save(vehicle);
+            }
         }
     }
 
