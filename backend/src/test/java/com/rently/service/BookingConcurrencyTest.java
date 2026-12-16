@@ -10,6 +10,7 @@ import com.rently.model.enums.BookingStatus;
 import com.rently.model.enums.VehicleType;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.InspectionRepository;
+import com.rently.repository.PaymentRepository;
 import com.rently.repository.ReviewRepository;
 import com.rently.repository.UserRepository;
 import com.rently.repository.VehicleAvailabilityRepository;
@@ -48,6 +49,7 @@ class BookingConcurrencyTest {
     @Mock private VehicleRepository vehicleRepository;
     @Mock private VehicleAvailabilityRepository vehicleAvailabilityRepository;
     @Mock private InspectionRepository inspectionRepository;
+    @Mock private PaymentRepository paymentRepository;
     @Mock private ReviewRepository reviewRepository;
     @Mock private UserRepository userRepository;
     @Mock private ChatService chatService;

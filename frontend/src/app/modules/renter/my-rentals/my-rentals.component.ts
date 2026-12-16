@@ -1,7 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { RazorpayService } from '../../../core/services/razorpay.service';
 import { ToastService } from '../../../core/services/toast.service';
@@ -92,6 +92,12 @@ import { Booking } from '../../../core/models/models';
                    class="btn btn-primary btn-sm">
                   📸 Pre-Inspection
                 </a>
+                <button *ngIf="b.status === 'CONFIRMED'"
+                        class="btn btn-accent btn-sm"
+                        [disabled]="startingBookingId === b.id"
+                        (click)="startRide(b)">
+                  {{ startingBookingId === b.id ? 'Starting...' : '🚀 Start Ride' }}
+                </button>
                 <a [routerLink]="['/reviews/leave', b.id]"
                    *ngIf="b.status === 'COMPLETED' && !hasReviewed(b)"
                    class="btn btn-ghost btn-sm">
@@ -216,6 +222,7 @@ export class MyRentalsComponent implements OnInit {
   totalPages = 1;
   selectedStatus = '';
   payingBookingId: number | null = null;
+  startingBookingId: number | null = null;
 
   tabs = [
     { value: '', label: 'All', icon: '📋', count: 0 },
@@ -229,7 +236,8 @@ export class MyRentalsComponent implements OnInit {
   constructor(
     private api: ApiService,
     private razorpay: RazorpayService,
-    private toast: ToastService
+    private toast: ToastService,
+    private router: Router
   ) {}
 
   ngOnInit(): void {
@@ -292,6 +300,20 @@ export class MyRentalsComponent implements OnInit {
       error: (err) => {
         this.payingBookingId = null;
         this.toast.show(err?.message || err?.error?.message || 'Payment could not be completed.', 'error');
+      }
+    });
+  }
+
+  startRide(booking: Booking): void {
+    this.startingBookingId = booking.id;
+    this.api.startRide(booking.id).subscribe({
+      next: () => {
+        this.startingBookingId = null;
+        this.toast.show('Ride started!', 'success');
+        this.router.navigate(['/bookings', booking.id, 'ride']);
+      },
+      error: () => {
+        this.startingBookingId = null;
       }
     });
   }

@@ -1,13 +1,14 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
+import { ToastService } from '../../core/services/toast.service';
 
 @Component({
   selector: 'app-inspection',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   template: `
     <div class="inspection-page">
       <div class="container">
@@ -26,7 +27,7 @@ import { ApiService } from '../../core/services/api.service';
           </div>
         </div>
 
-        <div class="inspection-layout">
+        <div class="inspection-layout" *ngIf="!submitted">
 
           <!-- Photo Upload Section -->
           <div class="photos-section card animate-fade-up">
@@ -122,12 +123,16 @@ import { ApiService } from '../../core/services/api.service';
           <span class="success-icon">{{ isPre ? '✅' : '🏁' }}</span>
           <h3>{{ isPre ? 'Inspection Submitted!' : 'Return Complete!' }}</h3>
           <p>{{ isPre
-            ? 'Your pre-ride inspection has been saved. You can now start your ride.'
+            ? 'Your pre-ride inspection has been saved. Click Start Ride to activate your trip.'
             : 'Post-ride inspection complete. The security deposit will be processed within 48 hours.' }}
           </p>
-          <button class="btn btn-primary" (click)="navigate()">
-            {{ isPre ? 'Start Ride →' : 'View My Rentals →' }}
-          </button>
+          <p *ngIf="startError" class="warning-text">{{ startError }}</p>
+          <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;">
+            <button class="btn btn-primary" (click)="navigate()" [disabled]="startingRide">
+              {{ startingRide ? 'Starting Ride...' : (isPre ? 'Start Ride →' : 'View My Rentals →') }}
+            </button>
+            <a *ngIf="isPre" routerLink="/bookings" class="btn btn-ghost">Back to My Rentals</a>
+          </div>
         </div>
 
       </div>
@@ -246,6 +251,8 @@ export class InspectionComponent implements OnInit {
   fuelLevel = 'FULL';
   submitting = false;
   submitted = false;
+  startingRide = false;
+  startError = '';
 
   photoSlots = ['Front', 'Rear', 'Left Side', 'Right Side', 'Odometer', 'Dashboard'];
   private photoFiles: (File | null)[] = [];
@@ -274,7 +281,8 @@ export class InspectionComponent implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private router: Router,
-    private api: ApiService
+    private api: ApiService,
+    private toast: ToastService
   ) {}
 
   ngOnInit(): void {
@@ -325,16 +333,30 @@ export class InspectionComponent implements OnInit {
       },
       error: (err) => {
         this.submitting = false;
-        console.error('Inspection submit failed', err);
+        this.toast.show(err?.error?.message || 'Failed to submit inspection.', 'error');
       }
     });
   }
 
   navigate(): void {
-    if (this.isPre) {
-      this.router.navigate(['/bookings', this.bookingId, 'ride']);
-    } else {
+    if (!this.isPre) {
       this.router.navigate(['/bookings']);
+      return;
     }
+
+    this.startingRide = true;
+    this.startError = '';
+    this.api.startRide(this.bookingId).subscribe({
+      next: () => {
+        this.startingRide = false;
+        this.toast.show('Ride started! Safe travels.', 'success');
+        this.router.navigate(['/bookings', this.bookingId, 'ride']);
+      },
+      error: (err) => {
+        this.startingRide = false;
+        this.startError = err?.error?.message
+          || 'Unable to start ride yet. You can start it from My Rentals once pickup time arrives.';
+      }
+    });
   }
 }

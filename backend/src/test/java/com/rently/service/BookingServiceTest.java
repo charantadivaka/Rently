@@ -5,12 +5,14 @@ import com.rently.dto.booking.BookingResponse;
 import com.rently.exception.BusinessException;
 import com.rently.model.Booking;
 import com.rently.model.Inspection;
+import com.rently.model.Payment;
 import com.rently.model.User;
 import com.rently.model.Vehicle;
 import com.rently.model.enums.BookingStatus;
 import com.rently.model.enums.VehicleType;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.InspectionRepository;
+import com.rently.repository.PaymentRepository;
 import com.rently.repository.ReviewRepository;
 import com.rently.repository.UserRepository;
 import com.rently.repository.VehicleAvailabilityRepository;
@@ -49,6 +51,9 @@ class BookingServiceTest {
 
     @Mock
     private InspectionRepository inspectionRepository;
+
+    @Mock
+    private PaymentRepository paymentRepository;
 
     @Mock
     private ReviewRepository reviewRepository;
@@ -208,12 +213,29 @@ class BookingServiceTest {
 
         when(bookingRepository.findById(5L)).thenReturn(Optional.of(pending));
         when(userRepository.findByEmail("owner@test.com")).thenReturn(Optional.of(owner));
+        when(paymentRepository.findByBookingIdAndPaymentTypeAndStatus(5L, "BOOKING", "SUCCESS"))
+                .thenReturn(Optional.of(Payment.builder().id(99L).status("SUCCESS").build()));
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
 
         BookingResponse resp = bookingService.confirmBooking(5L, "owner@test.com");
 
         assertEquals("CONFIRMED", resp.getStatus());
         verify(notificationService, times(1)).notifyBookingConfirmed(pending);
+    }
+
+    @Test
+    void testConfirmBookingRejectsUnpaidBooking() {
+        Booking pending = Booking.builder().id(51L).bookingCode("RNT-UNPAID").owner(owner).renter(renter)
+                .vehicle(vehicle).status(BookingStatus.PENDING).build();
+
+        when(bookingRepository.findById(51L)).thenReturn(Optional.of(pending));
+        when(userRepository.findByEmail("owner@test.com")).thenReturn(Optional.of(owner));
+        when(paymentRepository.findByBookingIdAndPaymentTypeAndStatus(51L, "BOOKING", "SUCCESS"))
+                .thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> bookingService.confirmBooking(51L, "owner@test.com"));
+        assertTrue(ex.getMessage().contains("before payment is completed"));
     }
 
     @Test
@@ -231,11 +253,58 @@ class BookingServiceTest {
 
         when(bookingRepository.findById(6L)).thenReturn(Optional.of(confirmed));
         when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
+        when(paymentRepository.findByBookingIdAndPaymentTypeAndStatus(6L, "BOOKING", "SUCCESS"))
+                .thenReturn(Optional.of(Payment.builder().id(88L).status("SUCCESS").build()));
         when(inspectionRepository.findByBookingIdAndInspectionType(6L, "PRE")).thenReturn(Optional.empty());
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> bookingService.startRide(6L, "renter@test.com"));
         assertTrue(ex.getMessage().contains("Pre-ride inspection"));
+    }
+
+    @Test
+    void testStartRideRejectsUnpaidConfirmedBooking() {
+        Booking confirmed = Booking.builder()
+                .id(61L).bookingCode("RNT-FREE").vehicle(vehicle).owner(owner).renter(renter)
+                .status(BookingStatus.CONFIRMED)
+                .startTime(LocalDateTime.now().minusMinutes(5))
+                .endTime(LocalDateTime.now().plusHours(2))
+                .build();
+
+        when(bookingRepository.findById(61L)).thenReturn(Optional.of(confirmed));
+        when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
+        when(paymentRepository.findByBookingIdAndPaymentTypeAndStatus(61L, "BOOKING", "SUCCESS"))
+                .thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> bookingService.startRide(61L, "renter@test.com"));
+        assertTrue(ex.getMessage().contains("Payment must be completed"));
+    }
+
+    @Test
+    void testCancelConfirmedUnpaidBookingDoesNotCallRefund() {
+        Booking confirmedUnpaid = Booking.builder()
+                .id(62L).bookingCode("RNT-NOPAY").vehicle(vehicle).owner(owner).renter(renter)
+                .status(BookingStatus.CONFIRMED)
+                .startTime(LocalDateTime.now().plusHours(2))
+                .endTime(LocalDateTime.now().plusHours(4))
+                .totalHours(new BigDecimal("2.00"))
+                .baseAmount(new BigDecimal("200.00"))
+                .platformFee(new BigDecimal("30.00"))
+                .securityDeposit(new BigDecimal("500.00"))
+                .totalAmount(new BigDecimal("730.00"))
+                .build();
+
+        when(bookingRepository.findById(62L)).thenReturn(Optional.of(confirmedUnpaid));
+        when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
+        when(paymentRepository.findByBookingIdAndPaymentTypeAndStatus(62L, "BOOKING", "SUCCESS"))
+                .thenReturn(Optional.empty());
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        BookingResponse resp = bookingService.cancelBooking(62L, "renter@test.com", "Changed plans");
+
+        assertEquals("CANCELLED", resp.getStatus());
+        verify(paymentService, never()).refundPayment(anyLong());
     }
 
     @Test

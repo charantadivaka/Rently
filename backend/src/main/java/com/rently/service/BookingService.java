@@ -6,12 +6,14 @@ import com.rently.exception.BusinessException;
 import com.rently.exception.ForbiddenException;
 import com.rently.exception.ResourceNotFoundException;
 import com.rently.model.Booking;
+import com.rently.model.Payment;
 import com.rently.model.User;
 import com.rently.model.Vehicle;
 import com.rently.model.VehicleMedia;
 import com.rently.model.enums.BookingStatus;
 import com.rently.repository.BookingRepository;
 import com.rently.repository.InspectionRepository;
+import com.rently.repository.PaymentRepository;
 import com.rently.repository.ReviewRepository;
 import com.rently.repository.UserRepository;
 import com.rently.repository.VehicleAvailabilityRepository;
@@ -40,6 +42,7 @@ public class BookingService {
     private final VehicleRepository vehicleRepository;
     private final VehicleAvailabilityRepository vehicleAvailabilityRepository;
     private final InspectionRepository inspectionRepository;
+    private final PaymentRepository paymentRepository;
     private final ReviewRepository reviewRepository;
     private final UserRepository userRepository;
     private final ChatService chatService;
@@ -132,6 +135,9 @@ public class BookingService {
         if (booking.getStatus() != BookingStatus.PENDING) {
             throw new BusinessException("Booking is not in PENDING state");
         }
+        if (paymentRepository.findByBookingIdAndPaymentTypeAndStatus(bookingId, "BOOKING", "SUCCESS").isEmpty()) {
+            throw new BusinessException("Booking cannot be confirmed before payment is completed");
+        }
         booking.setStatus(BookingStatus.CONFIRMED);
         Booking updated = bookingRepository.save(booking);
         notificationService.notifyBookingConfirmed(updated);
@@ -143,6 +149,9 @@ public class BookingService {
         Booking booking = getAndValidateRenterAccess(bookingId, renterEmail);
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
             throw new BusinessException("Booking must be CONFIRMED before starting ride");
+        }
+        if (paymentRepository.findByBookingIdAndPaymentTypeAndStatus(bookingId, "BOOKING", "SUCCESS").isEmpty()) {
+            throw new BusinessException("Payment must be completed before starting the ride");
         }
         if (LocalDateTime.now().isBefore(booking.getStartTime())) {
             throw new BusinessException("Cannot start ride before the scheduled start time");
@@ -196,7 +205,8 @@ public class BookingService {
             throw new BusinessException("Cannot cancel a booking that is ACTIVE or COMPLETED");
         }
 
-        if (booking.getStatus() == BookingStatus.CONFIRMED) {
+        if (booking.getStatus() == BookingStatus.CONFIRMED
+                && paymentRepository.findByBookingIdAndPaymentTypeAndStatus(bookingId, "BOOKING", "SUCCESS").isPresent()) {
             log.info("Processing refund for confirmed booking {}...", bookingId);
             try {
                 paymentService.refundPayment(bookingId);
