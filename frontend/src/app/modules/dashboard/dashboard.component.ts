@@ -1,6 +1,7 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/services/auth.service';
 import { ApiService } from '../../core/services/api.service';
 import { Booking, User } from '../../core/models/models';
@@ -160,6 +161,7 @@ import { Booking, User } from '../../core/models/models';
   `]
 })
 export class DashboardComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   user: User | null = null;
   recentBookings: Booking[] = [];
   totalRentals = 0;
@@ -181,10 +183,23 @@ export class DashboardComponent implements OnInit {
     this.user = this.auth.currentUser;
     this.walletBalance = this.user?.walletBalance ?? 0;
 
-    this.api.getMyRentals(0, 5).subscribe(page => {
-      this.recentBookings = page.content;
-      this.totalRentals = page.totalElements;
-      this.completedRides = page.content.filter(b => b.status === 'COMPLETED').length;
-    });
+    this.api.getMe()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: profile => {
+          this.user = profile;
+          this.walletBalance = profile.walletBalance ?? 0;
+          this.auth.syncCurrentUser(profile);
+        },
+        error: () => {}
+      });
+
+    this.api.getMyRentals(0, 5)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(page => {
+        this.recentBookings = page.content;
+        this.totalRentals = page.totalElements;
+        this.completedRides = page.content.filter(b => b.status === 'COMPLETED').length;
+      });
   }
 }

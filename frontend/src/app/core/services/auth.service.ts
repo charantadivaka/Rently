@@ -55,12 +55,21 @@ export class AuthService {
       ).subscribe({ error: () => {} });
     }
 
+    this.clearSession();
+    this.router.navigate(['/auth/login']);
+  }
+
+  clearSession(): void {
     this.wsService.disconnect();
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.REFRESH_TOKEN_KEY);
     localStorage.removeItem(this.USER_KEY);
     this.currentUserSubject.next(null);
-    this.router.navigate(['/auth/login']);
+  }
+
+  syncCurrentUser(user: User): void {
+    localStorage.setItem(this.USER_KEY, JSON.stringify(user));
+    this.currentUserSubject.next(user);
   }
 
   get token(): string | null {

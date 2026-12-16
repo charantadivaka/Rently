@@ -11,8 +11,21 @@ export interface User {
   dlVerified: boolean;
   walletBalance?: number;
   avgRating?: number;
+  totalReviews?: number;
   emergencyContactName?: string;
   emergencyContactPhone?: string;
+}
+
+export interface KycDocument {
+  id: number;
+  userId: number;
+  userName: string;
+  userEmail: string;
+  docType: 'AADHAAR' | 'DRIVING_LICENSE' | string;
+  docUrl: string;
+  status: 'PENDING' | 'VERIFIED' | 'REJECTED' | string;
+  rejectionReason?: string;
+  createdAt: string;
 }
 
 export interface AuthResponse {

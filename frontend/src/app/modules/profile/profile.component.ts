@@ -1,7 +1,9 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/services/auth.service';
+import { ApiService } from '../../core/services/api.service';
 
 @Component({
   selector: 'app-profile',
@@ -127,7 +129,21 @@ import { AuthService } from '../../core/services/auth.service';
     }
   `]
 })
-export class ProfileComponent {
+export class ProfileComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly api = inject(ApiService);
   auth = inject(AuthService);
   user = this.auth.currentUser;
+
+  ngOnInit(): void {
+    this.api.getMe()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: profile => {
+          this.user = profile;
+          this.auth.syncCurrentUser(profile);
+        },
+        error: () => {}
+      });
+  }
 }

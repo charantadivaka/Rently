@@ -118,4 +118,22 @@ describe('AuthService', () => {
     assert.equal(authService.currentUser, null);
     assert.deepEqual(navigatedTo, [['/auth/login']]);
   });
+
+  it('syncCurrentUser updates localStorage and currentUser$ without navigation', () => {
+    const updatedUser = {
+      id: 1,
+      name: 'Riya Updated',
+      email: 'riya@test.com',
+      role: 'OWNER' as const,
+      aadhaarVerified: true,
+      dlVerified: false,
+      walletBalance: 1250
+    };
+
+    authService.syncCurrentUser(updatedUser);
+
+    assert.equal(authService.currentUser?.walletBalance, 1250);
+    assert.equal(JSON.parse(storage.getItem('rently_user')!).name, 'Riya Updated');
+    assert.equal(navigatedTo.length, 0);
+  });
 });

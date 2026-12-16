@@ -1,9 +1,11 @@
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, of } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import { ApiService } from '../../../core/services/api.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { DisputeResponse, SosEvent } from '../../../core/models/models';
 
@@ -168,6 +170,12 @@ type AdminTab = 'kyc' | 'disputes' | 'sos';
                 <p>Document: <span class="badge">{{ kyc.docType }}</span> · Submitted {{ kyc.createdAt | date:'MMM d, h:mm a' }}</p>
               </div>
               <div class="queue-actions">
+                <button class="btn btn-ghost btn-sm"
+                        *ngIf="kyc.docUrl"
+                        [disabled]="loadingDocId === kyc.id"
+                        (click)="previewKycDocument(kyc)">
+                  {{ loadingDocId === kyc.id ? 'Loading...' : '👁️ View Doc' }}
+                </button>
                 <button class="btn btn-primary btn-sm"
                         [disabled]="busyId === kyc.id"
                         (click)="reviewKyc(kyc.id, true)">
@@ -224,6 +232,23 @@ type AdminTab = 'kyc' | 'disputes' | 'sos';
                   ✅ Mark Resolved
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- KYC Document Preview Modal -->
+        <div class="doc-modal-backdrop" *ngIf="previewDoc" (click)="closeDocPreview()">
+          <div class="doc-modal card" (click)="$event.stopPropagation()">
+            <div class="doc-modal-header">
+              <div>
+                <strong>{{ previewDoc.kyc.userName }} — {{ previewDoc.kyc.docType }}</strong>
+                <small>{{ previewDoc.kyc.userEmail }}</small>
+              </div>
+              <button class="btn btn-ghost btn-sm" (click)="closeDocPreview()">✕ Close</button>
+            </div>
+            <div class="doc-modal-body">
+              <img *ngIf="!previewDoc.isPdf" [src]="previewDoc.safeUrl" [alt]="previewDoc.kyc.docType" class="doc-preview-img" />
+              <iframe *ngIf="previewDoc.isPdf" [src]="previewDoc.safeUrl" class="doc-preview-frame" title="KYC Document Preview"></iframe>
             </div>
           </div>
         </div>
@@ -306,6 +331,27 @@ type AdminTab = 'kyc' | 'disputes' | 'sos';
     .queue-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .empty-queue { padding: 28px; text-align: center; color: var(--text-secondary); }
     .danger-btn:hover { color: var(--danger); border-color: var(--danger); }
+
+    .doc-modal-backdrop {
+      position: fixed; inset: 0; z-index: 1000;
+      background: rgba(0, 0, 0, 0.72);
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .doc-modal {
+      width: 100%; max-width: 780px; max-height: 90vh;
+      display: flex; flex-direction: column; padding: 20px; gap: 16px;
+    }
+    .doc-modal-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .doc-modal-header small { display: block; color: var(--text-secondary); font-size: 0.8rem; }
+    .doc-modal-body {
+      overflow: auto; display: flex; justify-content: center; align-items: center;
+      background: var(--bg-elevated); border-radius: var(--radius-md); padding: 12px; min-height: 300px;
+    }
+    .doc-preview-img { max-width: 100%; max-height: 70vh; border-radius: var(--radius-sm); object-fit: contain; }
+    .doc-preview-frame { width: 100%; height: 70vh; border: none; border-radius: var(--radius-sm); }
   `]
 })
 export class AdminDashboardComponent implements OnInit {
@@ -319,6 +365,8 @@ export class AdminDashboardComponent implements OnInit {
   loading = true;
   loadError = '';
   busyId: number | null = null;
+  loadingDocId: number | null = null;
+  previewDoc: { kyc: PendingKycItem; safeUrl: SafeResourceUrl; objectUrl: string; isPdf: boolean } | null = null;
 
   kpis = [
     { icon: '👥', value: '—', label: 'Total Users', danger: false },
@@ -329,7 +377,14 @@ export class AdminDashboardComponent implements OnInit {
     { icon: '⚠️', value: '—', label: 'Open Disputes', danger: true }
   ];
 
-  constructor(private http: HttpClient, private toast: ToastService) {}
+  constructor(
+    private http: HttpClient,
+    private api: ApiService,
+    private sanitizer: DomSanitizer,
+    private toast: ToastService
+  ) {
+    this.destroyRef.onDestroy(() => this.closeDocPreview());
+  }
 
   ngOnInit(): void {
     this.loadAll();
@@ -368,6 +423,48 @@ export class AdminDashboardComponent implements OnInit {
           this.loadError = 'Failed to load live admin telemetry from the server.';
         }
       });
+  }
+
+  previewKycDocument(kyc: PendingKycItem): void {
+    this.closeDocPreview();
+    this.loadingDocId = kyc.id;
+    this.api.getKycFile(kyc.docUrl)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: blob => {
+          this.loadingDocId = null;
+          const lower = kyc.docUrl.toLowerCase();
+          const isPdf = lower.endsWith('.pdf') || blob.type === 'application/pdf';
+          const inferredType = isPdf
+            ? 'application/pdf'
+            : lower.endsWith('.png')
+              ? 'image/png'
+              : lower.endsWith('.webp')
+                ? 'image/webp'
+                : 'image/jpeg';
+          const typedBlob = blob.type && blob.type !== 'application/octet-stream'
+            ? blob
+            : new Blob([blob], { type: inferredType });
+          const objectUrl = URL.createObjectURL(typedBlob);
+          this.previewDoc = {
+            kyc,
+            safeUrl: this.sanitizer.bypassSecurityTrustResourceUrl(objectUrl),
+            objectUrl,
+            isPdf
+          };
+        },
+        error: () => {
+          this.loadingDocId = null;
+          this.toast.show('Could not load KYC document preview.', 'error');
+        }
+      });
+  }
+
+  closeDocPreview(): void {
+    if (this.previewDoc?.objectUrl) {
+      URL.revokeObjectURL(this.previewDoc.objectUrl);
+    }
+    this.previewDoc = null;
   }
 
   reviewKyc(id: number, approved: boolean): void {

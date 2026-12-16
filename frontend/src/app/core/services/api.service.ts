@@ -3,8 +3,8 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
-  Booking, BookingStatus, ChatRoom, Message, PageResponse,
-  SosEvent, Vehicle, GpsPing,
+  Booking, BookingStatus, ChatRoom, KycDocument, Message, PageResponse,
+  SosEvent, Vehicle, GpsPing, User,
   ReviewRequest, DisputeRequest, DisputeResponse,
   PaymentOrderResponse, PaymentVerifyRequest, OwnerAnalytics
 } from '../models/models';
@@ -115,11 +115,29 @@ export class ApiService {
     return this.http.get<any[]>(`${this.BASE}/inspections/booking/${bookingId}`);
   }
 
-  // ── KYC ───────────────────────────────────────────────────
+  // ── Profile & KYC ─────────────────────────────────────────
+  getMe(): Observable<User> {
+    return this.http.get<User>(`${this.BASE}/auth/me`);
+  }
+
   uploadKycDocument(type: 'aadhaar' | 'dl', file: File): Observable<any> {
     const formData = new FormData();
     formData.append('file', file);
     return this.http.post<any>(`${this.BASE}/kyc/${type}`, formData);
+  }
+
+  getMyKyc(): Observable<KycDocument[]> {
+    return this.http.get<KycDocument[]>(`${this.BASE}/kyc/my`);
+  }
+
+  getKycFile(docUrl: string): Observable<Blob> {
+    let url = docUrl;
+    if (docUrl.startsWith('/api/v1/')) {
+      url = `${this.BASE}${docUrl.slice('/api/v1'.length)}`;
+    } else if (!docUrl.startsWith('/') && !docUrl.startsWith('http')) {
+      url = `${this.BASE}/${docUrl}`;
+    }
+    return this.http.get(url, { responseType: 'blob' });
   }
 
   // ── Payments & Analytics ──────────────────────────────────
