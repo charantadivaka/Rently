@@ -388,4 +388,29 @@ class BookingServiceTest {
         assertFalse(resp.isHasReviewedUser());
         assertFalse(resp.isHasReviewed());
     }
+
+    @Test
+    void testCreateBookingMultiDayFridayToMondayAppliesWeekendSurge() {
+        LocalDateTime friday = LocalDateTime.now().plusWeeks(1)
+                .with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.FRIDAY))
+                .withHour(10).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime monday = friday.plusDays(3); // spans Friday, Saturday, Sunday, Monday (72h)
+
+        BookingRequest req = new BookingRequest();
+        req.setVehicleId(1L);
+        req.setStartTime(friday);
+        req.setEndTime(monday);
+
+        when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
+        when(vehicleRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(vehicle));
+        when(vehicleAvailabilityRepository.existsBlockedWindow(1L, friday, monday)).thenReturn(false);
+        when(bookingRepository.existsConflictingBooking(eq(1L), eq(friday), eq(monday), anyList())).thenReturn(false);
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        BookingResponse resp = bookingService.createBooking(req, "renter@test.com");
+
+        assertTrue(resp.isSurgePriceApplied());
+        // 72 hours * 100 = 7200; * 1.15 weekend surge = 8280.00
+        assertEquals(new BigDecimal("8280.00"), resp.getBaseAmount());
+    }
 }

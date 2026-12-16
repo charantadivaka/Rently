@@ -122,4 +122,21 @@ class VehicleServiceTest {
         assertEquals(1, result.size());
         verify(vehicleRepository).findNearbyVehicles(12.97, 77.59, 500.0);
     }
+
+    @Test
+    void blockAvailabilityShouldAllowAdmin() {
+        User admin = User.builder().id(99L).name("Admin").email("admin@test.com").role(UserRole.ADMIN).build();
+        java.time.LocalDateTime from = java.time.LocalDateTime.now().plusDays(1);
+        java.time.LocalDateTime to = from.plusHours(4);
+
+        when(vehicleRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(vehicle));
+        when(userRepository.findByEmail("admin@test.com")).thenReturn(Optional.of(admin));
+        when(bookingRepository.existsConflictingBooking(eq(10L), eq(from), eq(to), anyList())).thenReturn(false);
+        when(availabilityRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var dto = vehicleService.blockAvailability(10L, from, to, "Admin hold", "admin@test.com");
+
+        assertTrue(dto.isBlocked());
+        assertEquals("Admin hold", dto.getBlockReason());
+    }
 }

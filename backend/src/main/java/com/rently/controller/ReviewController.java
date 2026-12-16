@@ -27,7 +27,7 @@ public class ReviewController {
     private final ReviewService reviewService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'RENTER', 'BOTH')")
+    @PreAuthorize("hasAnyRole('OWNER', 'RENTER', 'BOTH', 'ADMIN')")
     @Operation(summary = "Submit a new review")
     public ResponseEntity<?> submitReview(
             @Valid @RequestBody ReviewRequest request,

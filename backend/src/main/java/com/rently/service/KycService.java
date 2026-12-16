@@ -31,6 +31,7 @@ public class KycService {
     @Transactional
     public void verifyAadhaar(String email, MultipartFile document) {
         User user = getUser(email);
+        ensureNoActiveSubmission(user, "AADHAAR");
         String filename = fileStorageService.storeFile(
                 document, "kyc/" + user.getId(), FileStorageService.KYC_TYPES, MAX_KYC_FILE_BYTES, "aadhaar");
         String url = "/api/v1/kyc/files/" + user.getId() + "/" + filename;
@@ -41,11 +42,25 @@ public class KycService {
     @Transactional
     public void verifyDrivingLicense(String email, MultipartFile document) {
         User user = getUser(email);
+        ensureNoActiveSubmission(user, "DRIVING_LICENSE");
         String filename = fileStorageService.storeFile(
                 document, "kyc/" + user.getId(), FileStorageService.KYC_TYPES, MAX_KYC_FILE_BYTES, "dl");
         String url = "/api/v1/kyc/files/" + user.getId() + "/" + filename;
         saveKycRecord(user, "DRIVING_LICENSE", url);
         log.info("Driving License document submitted for verification by user: {}", email);
+    }
+
+    private void ensureNoActiveSubmission(User user, String docType) {
+        if ("AADHAAR".equals(docType) && user.isAadhaarVerified()) {
+            throw new BusinessException("Aadhaar is already verified");
+        }
+        if ("DRIVING_LICENSE".equals(docType) && user.isDlVerified()) {
+            throw new BusinessException("Driving License is already verified");
+        }
+        if (kycDocumentRepository.existsByUserIdAndDocTypeAndStatusIn(
+                user.getId(), docType, List.of("PENDING", "VERIFIED"))) {
+            throw new BusinessException(docType + " document is already pending or verified");
+        }
     }
 
     @Transactional(readOnly = true)

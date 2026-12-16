@@ -189,8 +189,8 @@ public class VehicleService {
         User owner = userRepository.findByEmail(ownerEmail)
                 .orElseThrow(() -> new BusinessException("User not found"));
 
-        if (!vehicle.getOwner().getId().equals(owner.getId())) {
-            throw new ForbiddenException("Only the owner can block availability");
+        if (!vehicle.getOwner().getId().equals(owner.getId()) && owner.getRole() != UserRole.ADMIN) {
+            throw new ForbiddenException("Only the owner or an admin can block availability");
         }
 
         if (bookingRepository.existsConflictingBooking(

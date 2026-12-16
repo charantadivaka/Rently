@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -148,5 +149,32 @@ class SecurityWebMvcTest {
                         .param("lng", "77.5")
                         .param("radius", "10"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void publicVehicleSearch_invalidEnum_returns400() throws Exception {
+        when(vehicleService.search(eq("BADTYPE"), any(), any(), any()))
+                .thenThrow(new IllegalArgumentException("No enum constant VehicleType.BADTYPE"));
+
+        mockMvc.perform(get("/v1/vehicles/search").param("type", "BADTYPE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    @WithMockUser(username = "renter@test.com", roles = "RENTER")
+    void createBooking_dataIntegrityViolation_returns409() throws Exception {
+        when(bookingService.createBooking(any(), eq("renter@test.com")))
+                .thenThrow(new DataIntegrityViolationException("Duplicate constraint"));
+
+        String validBody = """
+                {"vehicleId":1,"startTime":"2030-05-01T10:00:00","endTime":"2030-05-01T12:00:00","pickupLocation":"A"}
+                """;
+        mockMvc.perform(post("/v1/bookings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validBody))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value("Request conflicts with existing data or constraints"));
     }
 }

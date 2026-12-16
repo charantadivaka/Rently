@@ -356,9 +356,25 @@ export class VehicleDetailComponent implements OnInit {
 
   get surgeApplied(): boolean {
     if (!this.startTime) return false;
-    const startDay = new Date(this.startTime).getDay();
-    const endDay = this.endTime ? new Date(this.endTime).getDay() : -1;
-    return startDay === 0 || startDay === 6 || endDay === 0 || endDay === 6;
+    const start = new Date(this.startTime);
+    if (Number.isNaN(start.getTime())) return false;
+    if (!this.endTime) {
+      const day = start.getDay();
+      return day === 0 || day === 6;
+    }
+    const end = new Date(this.endTime);
+    if (Number.isNaN(end.getTime()) || end.getTime() < start.getTime()) {
+      const day = start.getDay();
+      return day === 0 || day === 6;
+    }
+    const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    const last = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+    while (cursor.getTime() <= last.getTime()) {
+      const day = cursor.getDay();
+      if (day === 0 || day === 6) return true;
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return false;
   }
 
   get baseSubtotal(): number {

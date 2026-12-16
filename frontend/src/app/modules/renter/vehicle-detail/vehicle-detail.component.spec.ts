@@ -127,4 +127,16 @@ describe('VehicleDetailComponent booking pricing & validation', () => {
     assert.match(createdPayloads[0].startTime, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00$/);
     assert.match(createdPayloads[0].endTime, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00$/);
   });
+
+  it('applies 15% weekend surge for multi-day Friday to Monday rentals', () => {
+    const fridayStart = nextWeekday(5); // Friday
+    const mondayEnd = new Date(fridayStart.getTime() + 72 * 3600000); // Monday
+    component.startTime = toPickerValue(fridayStart);
+    component.endTime = toPickerValue(mondayEnd);
+
+    assert.equal(component.surgeApplied, true);
+    assert.equal(component.baseSubtotal, 14400);
+    assert.equal(component.surgeAmount, 2160);
+    assert.equal(component.baseAmount, 16560);
+  });
 });

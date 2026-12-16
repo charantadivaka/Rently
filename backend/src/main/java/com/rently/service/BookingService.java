@@ -88,11 +88,8 @@ public class BookingService {
         BigDecimal hours = BigDecimal.valueOf(minutes).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
         BigDecimal baseAmount = vehicle.getBasePricePerHour().multiply(hours).setScale(2, RoundingMode.HALF_UP);
 
-        // Surge Pricing: Add 15% if start or end is on a weekend
-        java.time.DayOfWeek startDay = req.getStartTime().getDayOfWeek();
-        java.time.DayOfWeek endDay = req.getEndTime().getDayOfWeek();
-        if (startDay == java.time.DayOfWeek.SATURDAY || startDay == java.time.DayOfWeek.SUNDAY ||
-                endDay == java.time.DayOfWeek.SATURDAY || endDay == java.time.DayOfWeek.SUNDAY) {
+        // Surge Pricing: Add 15% if any spanned calendar day falls on a weekend
+        if (spansWeekend(req.getStartTime(), req.getEndTime())) {
             BigDecimal surgeMultiplier = new BigDecimal("1.15");
             baseAmount = baseAmount.multiply(surgeMultiplier).setScale(2, RoundingMode.HALF_UP);
             log.info("Surge pricing applied for weekend booking: {}", vehicle.getId());
@@ -298,6 +295,19 @@ public class BookingService {
             throw new ForbiddenException("Not authorized for this booking");
         }
         return booking;
+    }
+
+    private boolean spansWeekend(LocalDateTime start, LocalDateTime end) {
+        java.time.LocalDate current = start.toLocalDate();
+        java.time.LocalDate endDate = end.toLocalDate();
+        while (!current.isAfter(endDate)) {
+            java.time.DayOfWeek day = current.getDayOfWeek();
+            if (day == java.time.DayOfWeek.SATURDAY || day == java.time.DayOfWeek.SUNDAY) {
+                return true;
+            }
+            current = current.plusDays(1);
+        }
+        return false;
     }
 
     private String generateBookingCode() {

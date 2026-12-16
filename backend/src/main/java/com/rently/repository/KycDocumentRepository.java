@@ -15,5 +15,7 @@ public interface KycDocumentRepository extends JpaRepository<KycDocument, Long> 
     @EntityGraph(attributePaths = {"user"})
     List<KycDocument> findByStatusOrderByCreatedAtDesc(String status);
 
+    boolean existsByUserIdAndDocTypeAndStatusIn(Long userId, String docType, List<String> statuses);
+
     long countByStatus(String status);
 }
