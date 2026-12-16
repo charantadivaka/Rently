@@ -1,8 +1,11 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
+import { AuthService } from '../../../core/services/auth.service';
+import { WebSocketService } from '../../../core/services/websocket.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { Booking } from '../../../core/models/models';
 
@@ -83,11 +86,14 @@ import { Booking } from '../../../core/models/models';
                   </button>
                 </ng-container>
                 <ng-container *ngIf="b.status === 'ACTIVE'">
+                  <button class="btn btn-ghost btn-sm" (click)="toggleLiveTracking(b.id)">
+                    {{ trackingBookingId === b.id ? 'Hide Tracking' : '📍 Track Live' }}
+                  </button>
                   <a [routerLink]="['/bookings', b.id, 'inspect', 'POST']"
                      class="btn btn-ghost btn-sm">
                     📸 Post-Inspection
                   </a>
-                  <button class="btn btn-primary btn-sm" (click)="completeRide(b.id)">
+                  <button class="btn btn-primary btn-sm" [disabled]="busyId === b.id" (click)="completeRide(b.id)">
                     🏁 Mark Complete
                   </button>
                 </ng-container>
@@ -98,6 +104,23 @@ import { Booking } from '../../../core/models/models';
                   </a>
                 </ng-container>
               </div>
+            </div>
+
+            <div *ngIf="trackingBookingId === b.id" class="live-tracking-panel">
+              <div class="flex-between">
+                <strong>📍 Live Vehicle Telemetry</strong>
+                <button class="btn btn-ghost btn-sm" (click)="stopLiveTracking()">✕ Close</button>
+              </div>
+              <div *ngIf="liveLocation; else noSignal" class="live-coords">
+                <span>Coordinates: {{ liveLocation.lat | number:'1.5-5' }}, {{ liveLocation.lng | number:'1.5-5' }}</span>
+                <span *ngIf="liveLocation.speed !== undefined">Speed: {{ liveLocation.speed }} km/h</span>
+                <a [href]="'https://maps.google.com/?q=' + liveLocation.lat + ',' + liveLocation.lng"
+                   target="_blank" rel="noopener noreferrer"
+                   class="btn btn-ghost btn-sm">🗺️ Open Map</a>
+              </div>
+              <ng-template #noSignal>
+                <small class="status-hint">Waiting for GPS signal from renter...</small>
+              </ng-template>
             </div>
           </div>
         </div>
@@ -186,15 +209,27 @@ import { Booking } from '../../../core/models/models';
 
     .pagination { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 40px; }
     .pagination span { color: var(--text-secondary); font-size: 0.875rem; }
+
+    .live-tracking-panel {
+      width: 100%; margin-top: 8px; padding: 14px 16px;
+      border-radius: var(--radius-md); background: var(--bg-elevated);
+      border: 1px solid rgba(46, 204, 113, 0.35);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .live-coords { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 0.85rem; }
   `]
 })
-export class ManageBookingsComponent implements OnInit {
+export class ManageBookingsComponent implements OnInit, OnDestroy {
   bookings: Booking[] = [];
   filteredBookings: Booking[] = [];
   loading = true;
   currentPage = 0;
   totalPages = 1;
   selectedStatus = '';
+  busyId: number | null = null;
+  trackingBookingId: number | null = null;
+  liveLocation: { lat: number; lng: number; speed?: number } | null = null;
+  private trackingSub: Subscription | null = null;
 
   tabs = [
     { value: '', label: 'All', icon: '📋', count: 0 },
@@ -205,9 +240,16 @@ export class ManageBookingsComponent implements OnInit {
     { value: 'CANCELLED', label: 'Cancelled', icon: '✕', count: 0 }
   ];
 
-  constructor(private api: ApiService, private toast: ToastService) {}
+  constructor(
+    private api: ApiService,
+    private auth: AuthService,
+    private ws: WebSocketService,
+    private toast: ToastService
+  ) {}
 
   ngOnInit(): void { this.loadPage(0); }
+
+  ngOnDestroy(): void { this.stopLiveTracking(); }
 
   loadPage(page: number): void {
     this.loading = true;
@@ -249,31 +291,92 @@ export class ManageBookingsComponent implements OnInit {
     return Math.max(0, (booking.baseAmount || 0) - (booking.platformFee || 0));
   }
 
+  toggleLiveTracking(bookingId: number): void {
+    if (this.trackingBookingId === bookingId) {
+      this.stopLiveTracking();
+      return;
+    }
+    this.stopLiveTracking();
+    this.trackingBookingId = bookingId;
+    this.liveLocation = null;
+
+    if (this.auth.token) {
+      this.ws.connect(this.auth.token);
+    }
+
+    this.trackingSub = new Subscription();
+    this.trackingSub.add(
+      this.api.getLiveLocation(bookingId).subscribe({
+        next: loc => {
+          if (loc?.lat !== undefined && loc?.lng !== undefined) {
+            this.liveLocation = { lat: Number(loc.lat), lng: Number(loc.lng), speed: loc.speed };
+          }
+        },
+        error: () => {}
+      })
+    );
+    this.trackingSub.add(
+      this.ws.subscribeToTracking(bookingId).subscribe(loc => {
+        if (loc?.lat !== undefined && loc?.lng !== undefined) {
+          this.liveLocation = { lat: Number(loc.lat), lng: Number(loc.lng), speed: loc.speed };
+        }
+      })
+    );
+  }
+
+  stopLiveTracking(): void {
+    this.trackingSub?.unsubscribe();
+    this.trackingSub = null;
+    this.trackingBookingId = null;
+    this.liveLocation = null;
+  }
+
   confirm(id: number): void {
+    this.busyId = id;
     this.api.confirmBooking(id).subscribe({
       next: () => {
+        this.busyId = null;
         this.toast.show('Booking confirmed.', 'success');
         this.loadPage(this.currentPage);
+      },
+      error: (err) => {
+        this.busyId = null;
+        this.toast.show(err?.error?.message || 'Failed to confirm booking.', 'error');
       }
     });
   }
 
   reject(id: number): void {
     if (!confirm('Cancel/reject this booking?')) return;
+    this.busyId = id;
     this.api.cancelBooking(id, 'Cancelled by owner').subscribe({
       next: () => {
+        this.busyId = null;
         this.toast.show('Booking cancelled.', 'info');
         this.loadPage(this.currentPage);
+      },
+      error: (err) => {
+        this.busyId = null;
+        this.toast.show(err?.error?.message || 'Failed to cancel booking.', 'error');
       }
     });
   }
 
   completeRide(id: number): void {
     if (!confirm('Mark this ride as complete?')) return;
+    this.busyId = id;
     this.api.completeRide(id).subscribe({
       next: () => {
+        this.busyId = null;
+        if (this.trackingBookingId === id) {
+          this.stopLiveTracking();
+        }
         this.toast.show('Ride marked as completed.', 'success');
         this.loadPage(this.currentPage);
+      },
+      error: (err) => {
+        this.busyId = null;
+        this.toast.show(err?.error?.message || 'Failed to complete ride.', 'error');
       }
     });
   }

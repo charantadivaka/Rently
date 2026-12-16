@@ -30,10 +30,12 @@ import { Vehicle } from '../../../core/models/models';
             </div>
 
             <div class="filter-group price-range">
-              <label>Price: ₹{{ minPrice }}–₹{{ maxPrice }}/hr</label>
+              <label>
+                {{ priceFilterActive ? 'Price: ₹' + minPrice + '–₹' + maxPrice + '/hr' : 'Price: Any' }}
+              </label>
               <div class="range-inputs">
-                <input type="range" [(ngModel)]="minPrice" min="0" max="500" step="50" (change)="applyFilters()" />
-                <input type="range" [(ngModel)]="maxPrice" min="100" max="2000" step="100" (change)="applyFilters()" />
+                <input type="range" [(ngModel)]="minPrice" min="0" max="1000" step="50" (change)="onPriceChange()" />
+                <input type="range" [(ngModel)]="maxPrice" min="100" max="5000" step="100" (change)="onPriceChange()" />
               </div>
             </div>
 
@@ -209,7 +211,8 @@ export class SearchComponent implements OnInit {
   currentPage = 0;
   selectedType: string | null = null;
   minPrice = 0;
-  maxPrice = 2000;
+  maxPrice = 5000;
+  priceFilterActive = false;
 
   types = [
     { value: null, label: 'All', icon: '🚗' },
@@ -247,12 +250,18 @@ export class SearchComponent implements OnInit {
     }
   }
 
+  onPriceChange(): void {
+    this.priceFilterActive = true;
+    this.currentPage = 0;
+    this.applyFilters();
+  }
+
   search(): void {
     this.loading = true;
     this.api.searchVehicles({
       type: this.selectedType ?? undefined,
-      minPrice: this.minPrice || undefined,
-      maxPrice: this.maxPrice,
+      minPrice: this.priceFilterActive && this.minPrice > 0 ? this.minPrice : undefined,
+      maxPrice: this.priceFilterActive ? this.maxPrice : undefined,
       page: this.currentPage,
       size: 12
     }).subscribe({
@@ -303,8 +312,8 @@ export class SearchComponent implements OnInit {
   private filterNearbyResults(): void {
     const filtered = this.allNearbyVehicles.filter(v => {
       const matchesType = !this.selectedType || v.vehicleType === this.selectedType;
-      const matchesMin = !this.minPrice || v.basePricePerHour >= this.minPrice;
-      const matchesMax = !this.maxPrice || v.basePricePerHour <= this.maxPrice;
+      const matchesMin = !this.priceFilterActive || !this.minPrice || v.basePricePerHour >= this.minPrice;
+      const matchesMax = !this.priceFilterActive || v.basePricePerHour <= this.maxPrice;
       return matchesType && matchesMin && matchesMax;
     });
     this.vehicles = filtered;
@@ -331,7 +340,8 @@ export class SearchComponent implements OnInit {
   clearFilters(): void {
     this.selectedType = null;
     this.minPrice = 0;
-    this.maxPrice = 2000;
+    this.maxPrice = 5000;
+    this.priceFilterActive = false;
     this.nearbyMode = false;
     this.allNearbyVehicles = [];
     this.currentPage = 0;

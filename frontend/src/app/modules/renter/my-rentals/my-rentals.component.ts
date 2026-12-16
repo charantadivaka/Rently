@@ -320,8 +320,14 @@ export class MyRentalsComponent implements OnInit {
 
   cancelBooking(id: number): void {
     if (!confirm('Are you sure you want to cancel this booking?')) return;
-    this.api.cancelBooking(id, 'Cancelled by renter').subscribe(() => {
-      this.loadPage(this.currentPage);
+    this.api.cancelBooking(id, 'Cancelled by renter').subscribe({
+      next: () => {
+        this.toast.show('Booking cancelled.', 'info');
+        this.loadPage(this.currentPage);
+      },
+      error: (err) => {
+        this.toast.show(err?.error?.message || 'Failed to cancel booking.', 'error');
+      }
     });
   }
 }

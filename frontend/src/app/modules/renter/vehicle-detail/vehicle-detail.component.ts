@@ -1,19 +1,20 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { catchError, forkJoin, of, Subscription } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { RazorpayService } from '../../../core/services/razorpay.service';
 import { ToastService } from '../../../core/services/toast.service';
-import { Vehicle } from '../../../core/models/models';
+import { ReviewItem, Vehicle, VehicleAvailabilityBlock } from '../../../core/models/models';
 
 @Component({
   selector: 'app-vehicle-detail',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    <div class="detail-page" *ngIf="vehicle; else loading">
+    <div class="detail-page" *ngIf="vehicle; else stateView">
 
       <!-- Image Gallery -->
       <div class="gallery-section">
@@ -98,6 +99,31 @@ import { Vehicle } from '../../../core/models/models';
               </div>
             </div>
           </div>
+
+          <!-- Blocked Windows -->
+          <div class="availability-card card" *ngIf="blockedWindows.length > 0">
+            <h3>Unavailable Windows</h3>
+            <ul class="blocked-list">
+              <li *ngFor="let block of blockedWindows">
+                📅 {{ block.availableFrom | date:'MMM d, h:mm a' }} → {{ block.availableTo | date:'MMM d, h:mm a' }}
+                <span *ngIf="block.blockReason"> · {{ block.blockReason }}</span>
+              </li>
+            </ul>
+          </div>
+
+          <!-- Vehicle Reviews -->
+          <div class="reviews-card card">
+            <h3>Reviews ({{ reviews.length }})</h3>
+            <p *ngIf="reviews.length === 0" class="no-reviews">No reviews yet for this vehicle.</p>
+            <div *ngFor="let rev of reviews" class="review-item">
+              <div class="flex-between">
+                <strong>{{ rev.reviewerName }}</strong>
+                <span class="review-stars">⭐ {{ rev.rating }}/5</span>
+              </div>
+              <p *ngIf="rev.comment">{{ rev.comment }}</p>
+              <small>{{ rev.createdAt | date:'mediumDate' }}</small>
+            </div>
+          </div>
         </div>
 
         <!-- Right: Booking Form -->
@@ -173,16 +199,21 @@ import { Vehicle } from '../../../core/models/models';
       </div>
     </div>
 
-    <!-- Loading skeleton -->
-    <ng-template #loading>
+    <!-- Loading skeleton or error state -->
+    <ng-template #stateView>
       <div class="container" style="padding:80px 24px">
-        <div class="skeleton-detail">
+        <div *ngIf="vehicleLoading" class="skeleton-detail">
           <div class="skel-img"></div>
           <div class="skel-info">
             <div class="skel-line long"></div>
             <div class="skel-line medium"></div>
             <div class="skel-line short"></div>
           </div>
+        </div>
+        <div *ngIf="!vehicleLoading && vehicleLoadError" class="empty-state card">
+          <span>😕</span>
+          <h3>{{ vehicleLoadError }}</h3>
+          <a routerLink="/vehicles" class="btn btn-primary">Browse Available Vehicles</a>
         </div>
       </div>
     </ng-template>
@@ -316,16 +347,31 @@ import { Vehicle } from '../../../core/models/models';
     .skel-line.medium { width: 60%; }
     .skel-line.short { width: 40%; }
     @keyframes shimmer { to { background-position: -200% 0; } }
+
+    .availability-card, .reviews-card { margin-top: 20px; }
+    .availability-card h3, .reviews-card h3 { font-size: 1rem; margin-bottom: 12px; }
+    .blocked-list { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 0.85rem; color: var(--warning); }
+    .no-reviews { font-size: 0.875rem; color: var(--text-secondary); }
+    .review-item { padding: 12px 0; border-top: 1px solid var(--glass-border); }
+    .review-item:first-of-type { border-top: none; padding-top: 0; }
+    .review-item p { font-size: 0.875rem; color: var(--text-secondary); margin: 6px 0; }
+    .review-item small { font-size: 0.75rem; color: var(--text-muted); }
+    .review-stars { font-size: 0.85rem; font-weight: 700; color: #f1c40f; }
   `]
 })
-export class VehicleDetailComponent implements OnInit {
+export class VehicleDetailComponent implements OnInit, OnDestroy {
   vehicle: Vehicle | null = null;
+  vehicleLoading = true;
+  vehicleLoadError = '';
+  reviews: ReviewItem[] = [];
+  blockedWindows: VehicleAvailabilityBlock[] = [];
   selectedImage = '';
   startTime = '';
   endTime = '';
   pickupLocation = '';
   booking = false;
   bookingError = '';
+  private subs = new Subscription();
 
   get minDateTime(): string {
     const d = new Date();
@@ -413,12 +459,34 @@ export class VehicleDetailComponent implements OnInit {
 
   ngOnInit(): void {
     const id = Number(this.route.snapshot.params['id']);
-    this.api.getVehicle(id).subscribe(v => {
-      this.vehicle = v;
-      this.selectedImage = v.mediaList?.find(m => m.primary)?.url
-        || v.mediaList?.[0]?.url
-        || 'assets/default-vehicle.png';
-    });
+    this.vehicleLoading = true;
+    this.vehicleLoadError = '';
+
+    this.subs.add(
+      forkJoin({
+        vehicle: this.api.getVehicle(id),
+        reviewsPage: this.api.getVehicleReviews(id, 0, 5).pipe(catchError(() => of({ content: [] as ReviewItem[] }))),
+        availability: this.api.getVehicleAvailability(id).pipe(catchError(() => of([] as VehicleAvailabilityBlock[])))
+      }).subscribe({
+        next: ({ vehicle, reviewsPage, availability }) => {
+          this.vehicle = vehicle;
+          this.reviews = reviewsPage.content;
+          this.blockedWindows = availability.filter(a => a.blocked);
+          this.selectedImage = vehicle.mediaList?.find(m => m.primary)?.url
+            || vehicle.mediaList?.[0]?.url
+            || 'assets/default-vehicle.png';
+          this.vehicleLoading = false;
+        },
+        error: () => {
+          this.vehicleLoading = false;
+          this.vehicleLoadError = 'Vehicle not found or unavailable.';
+        }
+      })
+    );
+  }
+
+  ngOnDestroy(): void {
+    this.subs.unsubscribe();
   }
 
   book(): void {

@@ -4,8 +4,8 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   Booking, BookingStatus, ChatRoom, KycDocument, Message, PageResponse,
-  SosEvent, Vehicle, GpsPing, User,
-  ReviewRequest, DisputeRequest, DisputeResponse,
+  SosEvent, Vehicle, VehicleAvailabilityBlock, GpsPing, User,
+  ReviewRequest, ReviewItem, DisputeRequest, DisputeResponse,
   PaymentOrderResponse, PaymentVerifyRequest, OwnerAnalytics
 } from '../models/models';
 
@@ -33,6 +33,27 @@ export class ApiService {
 
   getMyVehicles(): Observable<Vehicle[]> {
     return this.http.get<Vehicle[]>(`${this.BASE}/vehicles/my`);
+  }
+
+  toggleVehicleAvailability(id: number, available: boolean): Observable<Vehicle> {
+    const params = new HttpParams().set('available', available);
+    return this.http.patch<Vehicle>(`${this.BASE}/vehicles/${id}/availability`, {}, { params });
+  }
+
+  deleteVehicle(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.BASE}/vehicles/${id}`);
+  }
+
+  getVehicleAvailability(id: number): Observable<VehicleAvailabilityBlock[]> {
+    return this.http.get<VehicleAvailabilityBlock[]>(`${this.BASE}/vehicles/${id}/availability`);
+  }
+
+  blockVehicleAvailability(id: number, from: string, to: string, reason?: string): Observable<VehicleAvailabilityBlock> {
+    let params = new HttpParams().set('from', from).set('to', to);
+    if (reason) {
+      params = params.set('reason', reason);
+    }
+    return this.http.post<VehicleAvailabilityBlock>(`${this.BASE}/vehicles/${id}/block`, {}, { params });
   }
 
   // ── Bookings ──────────────────────────────────────────────
@@ -154,6 +175,11 @@ export class ApiService {
   }
 
   // ── Reviews & Disputes ────────────────────────────────────
+  getVehicleReviews(vehicleId: number, page = 0, size = 5): Observable<PageResponse<ReviewItem>> {
+    const params = new HttpParams().set('page', page).set('size', size);
+    return this.http.get<PageResponse<ReviewItem>>(`${this.BASE}/reviews/vehicle/${vehicleId}`, { params });
+  }
+
   submitReview(req: ReviewRequest): Observable<any> {
     return this.http.post<any>(`${this.BASE}/reviews`, req);
   }

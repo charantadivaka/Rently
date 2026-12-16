@@ -1,15 +1,16 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of, Subscription } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { ToastService } from '../../../core/services/toast.service';
-import { Booking } from '../../../core/models/models';
+import { Booking, Vehicle } from '../../../core/models/models';
 
 @Component({
   selector: 'app-owner-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink],
   template: `
     <div class="owner-dashboard">
       <div class="container">
@@ -53,6 +54,63 @@ import { Booking } from '../../../core/models/models';
           </div>
         </div>
 
+        <!-- My Vehicles Management -->
+        <div class="recent-section animate-fade-up">
+          <div class="flex-between" style="margin-bottom: 20px;">
+            <h2>My Vehicles ({{ myVehicles.length }})</h2>
+            <a routerLink="/owner/list-vehicle" class="btn btn-ghost btn-sm">+ Add Vehicle</a>
+          </div>
+
+          <div *ngIf="!loading && myVehicles.length === 0" class="empty-mini card">
+            <span>🚗</span>
+            <p>You haven't listed any vehicles yet.</p>
+          </div>
+
+          <div *ngIf="!loading && myVehicles.length > 0" class="vehicles-manage-list">
+            <div *ngFor="let v of myVehicles" class="vehicle-manage-row card">
+              <div class="booking-vehicle-info">
+                <img [src]="getVehicleImage(v)" [alt]="v.brand" class="bv-img" />
+                <div>
+                  <h4>{{ v.brand }} {{ v.model }} ({{ v.year }})</h4>
+                  <span class="booking-code">₹{{ v.basePricePerHour }}/hr · {{ v.totalTrips }} trips</span>
+                </div>
+              </div>
+              <span class="badge" [class.badge-active]="v.available" [class.badge-cancelled]="!v.available">
+                {{ v.available ? 'AVAILABLE' : 'UNAVAILABLE' }}
+              </span>
+              <div class="action-btns">
+                <button class="btn btn-ghost btn-sm"
+                        [disabled]="busyVehicleId === v.id"
+                        (click)="toggleAvailability(v)">
+                  {{ v.available ? '⏸️ Pause' : '▶️ Activate' }}
+                </button>
+                <button class="btn btn-ghost btn-sm"
+                        (click)="openBlockForm(v.id)">
+                  📅 Block Dates
+                </button>
+                <a [routerLink]="['/vehicles', v.id]" class="btn btn-ghost btn-sm">👁️ View</a>
+                <button class="btn btn-ghost btn-sm danger-btn"
+                        [disabled]="busyVehicleId === v.id"
+                        (click)="deleteVehicle(v)">
+                  🗑️ Delete
+                </button>
+              </div>
+
+              <div *ngIf="blockingVehicleId === v.id" class="block-form">
+                <input type="datetime-local" class="form-input" [(ngModel)]="blockFrom" />
+                <input type="datetime-local" class="form-input" [(ngModel)]="blockTo" />
+                <input type="text" class="form-input" placeholder="Reason (optional)" [(ngModel)]="blockReason" />
+                <button class="btn btn-primary btn-sm"
+                        [disabled]="!blockFrom || !blockTo || busyVehicleId === v.id"
+                        (click)="submitBlock(v.id)">
+                  Save Block
+                </button>
+                <button class="btn btn-ghost btn-sm" (click)="blockingVehicleId = null">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Recent Bookings -->
         <div class="recent-section animate-fade-up">
           <div class="flex-between" style="margin-bottom: 20px;">
@@ -82,8 +140,8 @@ import { Booking } from '../../../core/models/models';
               <div class="booking-amt">₹{{ b.totalAmount | number:'1.0-0' }}</div>
               <span class="badge badge-pending">PENDING</span>
               <div class="action-btns">
-                <button class="btn btn-primary btn-sm" (click)="confirm(b.id)">✅ Confirm</button>
-                <button class="btn btn-ghost btn-sm danger-btn" (click)="reject(b.id)">✕ Reject</button>
+                <button class="btn btn-primary btn-sm" [disabled]="busyBookingId === b.id" (click)="confirm(b.id)">✅ Confirm</button>
+                <button class="btn btn-ghost btn-sm danger-btn" [disabled]="busyBookingId === b.id" (click)="reject(b.id)">✕ Reject</button>
               </div>
             </div>
           </div>
@@ -130,7 +188,7 @@ import { Booking } from '../../../core/models/models';
     .recent-section { margin-bottom: 40px; }
     .recent-section h2 { font-size: 1.2rem; }
 
-    .loading-list { display: flex; flex-direction: column; gap: 12px; }
+    .loading-list, .vehicles-manage-list, .bookings-list { display: flex; flex-direction: column; gap: 12px; }
     .skeleton-row { height: 80px; animation: shimmer 1.5s infinite; }
     @keyframes shimmer {
       0% { background-color: var(--bg-card); }
@@ -138,9 +196,8 @@ import { Booking } from '../../../core/models/models';
       100% { background-color: var(--bg-card); }
     }
 
-    .bookings-list { display: flex; flex-direction: column; gap: 12px; }
-    .booking-row {
-      display: flex; align-items: center; gap: 20px;
+    .booking-row, .vehicle-manage-row {
+      display: flex; align-items: center; gap: 16px;
       flex-wrap: wrap; padding: 16px 20px;
     }
     .booking-vehicle-info { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 200px; }
@@ -150,8 +207,14 @@ import { Booking } from '../../../core/models/models';
     .booking-dates { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--text-secondary); }
     .arrow { color: var(--text-muted); }
     .booking-amt { font-weight: 700; color: var(--success); }
-    .action-btns { display: flex; gap: 8px; }
+    .action-btns { display: flex; gap: 8px; flex-wrap: wrap; }
     .danger-btn:hover { color: var(--danger); border-color: var(--danger); }
+
+    .block-form {
+      width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px; padding-top: 12px; margin-top: 4px; border-top: 1px solid var(--glass-border);
+      align-items: center;
+    }
 
     .empty-mini {
       text-align: center; padding: 48px; display: flex; flex-direction: column; align-items: center; gap: 8px;
@@ -160,9 +223,18 @@ import { Booking } from '../../../core/models/models';
     .empty-mini p { color: var(--text-secondary); }
   `]
 })
-export class OwnerDashboardComponent implements OnInit {
+export class OwnerDashboardComponent implements OnInit, OnDestroy {
   pendingBookings: Booking[] = [];
+  myVehicles: Vehicle[] = [];
   loading = true;
+  busyBookingId: number | null = null;
+  busyVehicleId: number | null = null;
+  blockingVehicleId: number | null = null;
+  blockFrom = '';
+  blockTo = '';
+  blockReason = '';
+
+  private subs = new Subscription();
 
   stats = [
     { icon: '🚗', value: '—', label: 'My Vehicles' },
@@ -177,43 +249,126 @@ export class OwnerDashboardComponent implements OnInit {
     this.loadDashboard();
   }
 
+  ngOnDestroy(): void {
+    this.subs.unsubscribe();
+  }
+
   loadDashboard(): void {
     this.loading = true;
-    forkJoin({
-      analytics: this.api.getOwnerAnalytics(),
-      listings: this.api.getMyListings(0, 10)
-    }).subscribe({
-      next: ({ analytics, listings }) => {
-        this.stats[0].value = String(analytics.totalVehicles);
-        this.stats[1].value = String(analytics.totalBookings);
-        this.stats[2].value = '₹' + Number(analytics.totalRevenue ?? 0).toFixed(0);
-        this.stats[3].value = analytics.averageRating > 0
-          ? analytics.averageRating.toFixed(1)
-          : 'New';
-        this.pendingBookings = listings.content.filter(b => b.status === 'PENDING');
-        this.loading = false;
+    this.subs.add(
+      forkJoin({
+        analytics: this.api.getOwnerAnalytics().pipe(catchError(() => of(null))),
+        listings: this.api.getMyListings(0, 10).pipe(catchError(() => of({ content: [] as Booking[] }))),
+        vehicles: this.api.getMyVehicles().pipe(catchError(() => of([] as Vehicle[])))
+      }).subscribe({
+        next: ({ analytics, listings, vehicles }) => {
+          this.myVehicles = vehicles;
+          if (analytics) {
+            this.stats[0].value = String(analytics.totalVehicles);
+            this.stats[1].value = String(analytics.totalBookings);
+            this.stats[2].value = '₹' + Number(analytics.totalRevenue ?? 0).toFixed(0);
+            this.stats[3].value = analytics.averageRating > 0
+              ? analytics.averageRating.toFixed(1)
+              : 'New';
+          }
+          this.pendingBookings = listings.content.filter(b => b.status === 'PENDING');
+          this.loading = false;
+        },
+        error: () => {
+          this.loading = false;
+          this.toast.show('Could not load owner dashboard.', 'error');
+        }
+      })
+    );
+  }
+
+  getVehicleImage(v: Vehicle): string {
+    return v.mediaList?.find(m => m.primary)?.url || v.mediaList?.[0]?.url || 'assets/default-vehicle.png';
+  }
+
+  toggleAvailability(v: Vehicle): void {
+    this.busyVehicleId = v.id;
+    this.api.toggleVehicleAvailability(v.id, !v.available).subscribe({
+      next: updated => {
+        this.busyVehicleId = null;
+        v.available = updated.available;
+        this.toast.show(`Vehicle marked ${updated.available ? 'available' : 'unavailable'}.`, 'success');
       },
-      error: () => {
-        this.loading = false;
+      error: (err) => {
+        this.busyVehicleId = null;
+        this.toast.show(err?.error?.message || 'Could not update availability.', 'error');
+      }
+    });
+  }
+
+  openBlockForm(vehicleId: number): void {
+    this.blockingVehicleId = this.blockingVehicleId === vehicleId ? null : vehicleId;
+    this.blockFrom = '';
+    this.blockTo = '';
+    this.blockReason = '';
+  }
+
+  submitBlock(vehicleId: number): void {
+    if (!this.blockFrom || !this.blockTo) return;
+    const fromIso = this.blockFrom.length === 16 ? `${this.blockFrom}:00` : this.blockFrom;
+    const toIso = this.blockTo.length === 16 ? `${this.blockTo}:00` : this.blockTo;
+    this.busyVehicleId = vehicleId;
+    this.api.blockVehicleAvailability(vehicleId, fromIso, toIso, this.blockReason || undefined).subscribe({
+      next: () => {
+        this.busyVehicleId = null;
+        this.blockingVehicleId = null;
+        this.toast.show('Vehicle dates blocked successfully.', 'success');
+      },
+      error: (err) => {
+        this.busyVehicleId = null;
+        this.toast.show(err?.error?.message || 'Could not block availability.', 'error');
+      }
+    });
+  }
+
+  deleteVehicle(v: Vehicle): void {
+    if (!confirm(`Delete ${v.brand} ${v.model}? This hides it from search listings.`)) return;
+    this.busyVehicleId = v.id;
+    this.api.deleteVehicle(v.id).subscribe({
+      next: () => {
+        this.busyVehicleId = null;
+        this.toast.show('Vehicle deleted.', 'info');
+        this.loadDashboard();
+      },
+      error: (err) => {
+        this.busyVehicleId = null;
+        this.toast.show(err?.error?.message || 'Could not delete vehicle.', 'error');
       }
     });
   }
 
   confirm(id: number): void {
+    this.busyBookingId = id;
     this.api.confirmBooking(id).subscribe({
       next: () => {
+        this.busyBookingId = null;
         this.toast.show('Booking confirmed.', 'success');
         this.loadDashboard();
+      },
+      error: (err) => {
+        this.busyBookingId = null;
+        this.toast.show(err?.error?.message || 'Could not confirm booking.', 'error');
       }
     });
   }
 
   reject(id: number): void {
     if (!confirm('Reject this booking?')) return;
+    this.busyBookingId = id;
     this.api.cancelBooking(id, 'Rejected by owner').subscribe({
       next: () => {
+        this.busyBookingId = null;
         this.toast.show('Booking rejected.', 'info');
         this.loadDashboard();
+      },
+      error: (err) => {
+        this.busyBookingId = null;
+        this.toast.show(err?.error?.message || 'Could not reject booking.', 'error');
       }
     });
   }

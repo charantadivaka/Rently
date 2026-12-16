@@ -208,9 +208,14 @@ export class ActiveRideComponent implements OnInit {
 
     this.api.getBookingById(this.bookingId)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(booking => {
-        this.booking = booking;
-        this.startTimer();
+      .subscribe({
+        next: booking => {
+          this.booking = booking;
+          this.startTimer();
+        },
+        error: () => {
+          this.toast.show('Could not load ride details.', 'error');
+        }
       });
 
     this.startGpsTracking();
@@ -285,7 +290,7 @@ export class ActiveRideComponent implements OnInit {
           this.mapCenter = newPos;
           this.markerPosition = newPos;
           this.speed = Math.round((pos.coords.speed || 0) * 3.6);
-          this.ws.sendGpsPing(this.bookingId, newPos.lat, newPos.lng);
+          this.ws.sendGpsPing(this.bookingId, newPos.lat, newPos.lng, this.speed);
         },
         () => {
           this.gpsStatusMessage = 'Waiting for GPS permission or signal...';

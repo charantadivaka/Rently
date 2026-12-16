@@ -11,6 +11,7 @@ export class WebSocketService implements OnDestroy {
   private stompClient: any = null;
   private messageSubjects = new Map<string, Subject<any>>();
   private stompSubscriptions = new Map<string, any>();
+  private subscriberCounts = new Map<string, number>();
   private connected = false;
   private connecting = false;
   private shouldReconnect = false;
@@ -78,14 +79,34 @@ export class WebSocketService implements OnDestroy {
   }
 
   subscribe<T>(topic: string): Observable<T> {
-    let subject = this.messageSubjects.get(topic);
-    if (!subject) {
-      subject = new Subject<T>();
-      this.messageSubjects.set(topic, subject);
-    }
+    return new Observable<T>(observer => {
+      let subject = this.messageSubjects.get(topic);
+      if (!subject) {
+        subject = new Subject<T>();
+        this.messageSubjects.set(topic, subject);
+      }
+      const nextCount = (this.subscriberCounts.get(topic) ?? 0) + 1;
+      this.subscriberCounts.set(topic, nextCount);
 
-    this.bindStompSubscription(topic, subject);
-    return subject.asObservable();
+      const innerSub = subject.subscribe(observer);
+      this.bindStompSubscription(topic, subject);
+
+      return () => {
+        innerSub.unsubscribe();
+        const remaining = (this.subscriberCounts.get(topic) ?? 1) - 1;
+        if (remaining <= 0) {
+          this.subscriberCounts.delete(topic);
+          const stompSub = this.stompSubscriptions.get(topic);
+          if (stompSub) {
+            try { stompSub.unsubscribe(); } catch {}
+            this.stompSubscriptions.delete(topic);
+          }
+          this.messageSubjects.delete(topic);
+        } else {
+          this.subscriberCounts.set(topic, remaining);
+        }
+      };
+    });
   }
 
   private bindStompSubscription(topic: string, subject: Subject<any>): void {
@@ -131,8 +152,12 @@ export class WebSocketService implements OnDestroy {
     return this.subscribe<any>(`/topic/sos/${bookingId}`);
   }
 
-  sendGpsPing(bookingId: number, lat: number, lng: number): void {
-    this.send('/tracking.ping', { bookingId, lat, lng });
+  sendGpsPing(bookingId: number, lat: number, lng: number, speedKmph?: number): void {
+    const payload: Record<string, unknown> = { bookingId, lat, lng };
+    if (speedKmph !== undefined && speedKmph !== null && !Number.isNaN(speedKmph)) {
+      payload['speedKmph'] = speedKmph;
+    }
+    this.send('/tracking.ping', payload);
   }
 
   disconnect(): void {

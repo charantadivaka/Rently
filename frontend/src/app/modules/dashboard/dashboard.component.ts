@@ -196,10 +196,15 @@ export class DashboardComponent implements OnInit {
 
     this.api.getMyRentals(0, 5)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(page => {
-        this.recentBookings = page.content;
-        this.totalRentals = page.totalElements;
-        this.completedRides = page.content.filter(b => b.status === 'COMPLETED').length;
+      .subscribe({
+        next: page => {
+          this.recentBookings = page.content;
+          this.totalRentals = page.totalElements;
+          this.completedRides = page.content.filter(b => b.status === 'COMPLETED').length;
+        },
+        error: () => {
+          this.recentBookings = [];
+        }
       });
   }
 }

@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { VehicleDetailComponent } from './vehicle-detail.component';
 import { Vehicle } from '../../../core/models/models';
 
@@ -138,5 +138,25 @@ describe('VehicleDetailComponent booking pricing & validation', () => {
     assert.equal(component.baseSubtotal, 14400);
     assert.equal(component.surgeAmount, 2160);
     assert.equal(component.baseAmount, 16560);
+  });
+
+  it('exits skeleton and shows error state when vehicle load fails', () => {
+    const errorComp = new VehicleDetailComponent(
+      { snapshot: { params: { id: '999' } } } as any,
+      {
+        getVehicle: () => throwError(() => new Error('404')),
+        getVehicleReviews: () => of({ content: [] }),
+        getVehicleAvailability: () => of([])
+      } as any,
+      { isLoggedIn: false } as any,
+      {} as any,
+      { show: () => {} } as any,
+      { navigate: () => Promise.resolve(true), url: '/vehicles/999' } as any
+    );
+
+    errorComp.ngOnInit();
+
+    assert.equal(errorComp.vehicleLoading, false);
+    assert.equal(errorComp.vehicleLoadError, 'Vehicle not found or unavailable.');
   });
 });

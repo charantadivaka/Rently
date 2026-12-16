@@ -68,6 +68,26 @@ export interface VehicleMedia {
   primary: boolean;
 }
 
+export interface VehicleAvailabilityBlock {
+  id: number;
+  vehicleId: number;
+  availableFrom: string;
+  availableTo: string;
+  blocked: boolean;
+  blockReason?: string;
+}
+
+export interface ReviewItem {
+  id: number;
+  bookingId: number;
+  reviewerId: number;
+  reviewerName: string;
+  rating: number;
+  comment?: string;
+  reviewType: string;
+  createdAt: string;
+}
+
 export type VehicleType = 'BIKE' | 'SCOOTER' | 'CAR' | 'SUV' | 'EV';
 
 export interface Booking {
