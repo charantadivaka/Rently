@@ -7,9 +7,13 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Base64;
+import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -21,9 +25,24 @@ public class EncryptionUtil {
     private static final String CIPHER_TRANSFORMATION = "AES/GCM/NoPadding";
     private static final int GCM_IV_LENGTH = 12;
     private static final int GCM_TAG_LENGTH = 128;
+    private static final String DEV_FALLBACK_KEY = "changeme_12345678901234567890123";
+
+    @Autowired(required = false)
+    private Environment environment;
 
     @Value("${chat.encryption.key}")
     private String secretKey;
+
+    @PostConstruct
+    public void validateConfiguration() {
+        if (secretKey == null || secretKey.length() < 16) {
+            throw new IllegalStateException("CHAT_ENCRYPTION_KEY must be at least 16 characters");
+        }
+        boolean isDev = environment != null && Arrays.asList(environment.getActiveProfiles()).contains("dev");
+        if (!isDev && DEV_FALLBACK_KEY.equals(secretKey)) {
+            throw new IllegalStateException("Default dev CHAT_ENCRYPTION_KEY must not be used outside the 'dev' profile");
+        }
+    }
 
     private SecretKeySpec resolveKeySpec() {
         if (secretKey == null || secretKey.length() < 16) {

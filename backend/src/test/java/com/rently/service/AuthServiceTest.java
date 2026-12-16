@@ -2,8 +2,10 @@ package com.rently.service;
 
 import com.rently.dto.auth.AuthResponse;
 import com.rently.dto.auth.LoginRequest;
+import com.rently.dto.auth.RefreshTokenRequest;
 import com.rently.dto.auth.RegisterRequest;
 import com.rently.exception.BusinessException;
+import com.rently.exception.UnauthorizedException;
 import com.rently.model.User;
 import com.rently.model.enums.UserRole;
 import com.rently.repository.UserRepository;
@@ -112,5 +114,19 @@ class AuthServiceTest {
         assertNotNull(response);
         assertEquals("mock_access_token", response.getAccessToken());
         assertEquals("mock_refresh_token", response.getRefreshToken());
+    }
+
+    @Test
+    void testRefreshRejectsDisabledAccount() {
+        testUser.setActive(false);
+        RefreshTokenRequest req = new RefreshTokenRequest();
+        req.setRefreshToken("valid_refresh");
+
+        when(tokenProvider.validateRefreshToken("valid_refresh")).thenReturn(true);
+        when(tokenProvider.extractEmail("valid_refresh")).thenReturn("john@example.com");
+        when(userRepository.findByEmail("john@example.com")).thenReturn(Optional.of(testUser));
+
+        assertThrows(UnauthorizedException.class, () -> authService.refresh(req));
+        verify(tokenProvider, never()).generateAccessTokenFromEmail(anyString());
     }
 }

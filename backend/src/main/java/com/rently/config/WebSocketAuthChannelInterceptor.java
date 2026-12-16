@@ -48,6 +48,7 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             authorizeSubscribe(accessor.getDestination(), auth);
         } else if (StompCommand.SEND.equals(command)) {
             requireAuthenticated(accessor);
+            authorizeSend(accessor.getDestination());
         }
 
         return message;
@@ -115,6 +116,16 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
                 log.warn("Unauthorized SOS subscription attempt by {} to {}", email, destination);
                 throw new AccessDeniedException("Not authorized to subscribe to this SOS topic");
             }
+        } else if (!destination.startsWith("/user/")) {
+            log.warn("Rejected subscription to unsupported destination {} by {}", destination, email);
+            throw new AccessDeniedException("Not authorized to subscribe to destination: " + destination);
+        }
+    }
+
+    private void authorizeSend(String destination) {
+        if (!StringUtils.hasText(destination) || !destination.startsWith("/app/")) {
+            log.warn("Rejected direct STOMP SEND to restricted destination: {}", destination);
+            throw new AccessDeniedException("Client SEND is only permitted to /app/* destinations");
         }
     }
 

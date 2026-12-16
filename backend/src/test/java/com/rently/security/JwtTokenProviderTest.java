@@ -37,4 +37,19 @@ class JwtTokenProviderTest {
         assertEquals("user@rently.com", tokenProvider.extractEmail(refreshToken));
         assertNotNull(tokenProvider.extractJti(refreshToken));
     }
+
+    @Test
+    void validateConfigurationShouldRejectDevFallbackSecretOutsideDevProfile() {
+        org.springframework.mock.env.MockEnvironment prodEnv = new org.springframework.mock.env.MockEnvironment();
+        prodEnv.setActiveProfiles("prod");
+        ReflectionTestUtils.setField(tokenProvider, "environment", prodEnv);
+
+        assertThrows(IllegalStateException.class, () -> tokenProvider.validateConfiguration());
+
+        org.springframework.mock.env.MockEnvironment devEnv = new org.springframework.mock.env.MockEnvironment();
+        devEnv.setActiveProfiles("dev");
+        ReflectionTestUtils.setField(tokenProvider, "environment", devEnv);
+
+        assertDoesNotThrow(() -> tokenProvider.validateConfiguration());
+    }
 }

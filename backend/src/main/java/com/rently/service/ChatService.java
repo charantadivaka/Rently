@@ -4,6 +4,7 @@ import com.rently.dto.chat.ChatRoomDto;
 import com.rently.dto.chat.MessageDto;
 import com.rently.dto.chat.SendMessageRequest;
 import com.rently.exception.BusinessException;
+import com.rently.exception.ForbiddenException;
 import com.rently.exception.ResourceNotFoundException;
 import com.rently.model.Booking;
 import com.rently.model.ChatRoom;
@@ -37,7 +38,7 @@ public class ChatService {
     private final com.rently.util.EncryptionUtil encryptionUtil;
     private final NotificationService notificationService;
 
-    private static final String PRESENCE_KEY_PREFIX = "chat:room:%d:online";
+    private static final String USER_PRESENCE_KEY = "chat:room:%d:user:%d";
     private static final Duration PRESENCE_TTL = Duration.ofSeconds(30);
 
     public ChatRoom createRoomForBooking(Booking booking) {
@@ -76,10 +77,10 @@ public class ChatService {
 
         // Push notification if receiver is offline (fall back cleanly if Redis is unavailable)
         User receiver = room.getOwner().getId().equals(sender.getId()) ? room.getRenter() : room.getOwner();
-        String presenceKey = String.format(PRESENCE_KEY_PREFIX, room.getId());
+        String presenceKey = String.format(USER_PRESENCE_KEY, room.getId(), receiver.getId());
         Boolean isOnline = Boolean.FALSE;
         try {
-            isOnline = redisTemplate.opsForSet().isMember(presenceKey, receiver.getId().toString());
+            isOnline = redisTemplate.hasKey(presenceKey);
         } catch (Exception ex) {
             log.warn("Redis unavailable while checking presence for room {}: {}", room.getId(), ex.getMessage());
         }
@@ -114,12 +115,17 @@ public class ChatService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public void updatePresence(Long roomId, String email) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
-        String key = String.format(PRESENCE_KEY_PREFIX, roomId);
+        ChatRoom room = chatRoomRepository.findById(roomId)
+                .orElseThrow(() -> new ResourceNotFoundException("ChatRoom", roomId));
+        if (!isParticipant(room, user.getId())) {
+            throw new ForbiddenException("Not a participant in this chat room");
+        }
+        String key = String.format(USER_PRESENCE_KEY, roomId, user.getId());
         try {
-            redisTemplate.opsForSet().add(key, user.getId().toString());
-            redisTemplate.expire(key, PRESENCE_TTL);
+            redisTemplate.opsForValue().set(key, "1", PRESENCE_TTL);
         } catch (Exception ex) {
             log.warn("Redis unavailable while updating presence for room {}: {}", roomId, ex.getMessage());
         }

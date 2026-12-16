@@ -3,13 +3,17 @@ package com.rently.security;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.UUID;
 
@@ -20,6 +24,10 @@ public class JwtTokenProvider {
     public static final String TOKEN_TYPE_ACCESS = "ACCESS";
     public static final String TOKEN_TYPE_REFRESH = "REFRESH";
     private static final String CLAIM_TOKEN_TYPE = "token_type";
+    private static final String DEV_FALLBACK_SECRET = "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
+
+    @Autowired(required = false)
+    private Environment environment;
 
     @Value("${jwt.secret}")
     private String jwtSecret;
@@ -29,6 +37,21 @@ public class JwtTokenProvider {
 
     @Value("${jwt.refresh-token-expiry}")
     private long refreshTokenExpiry;
+
+    @PostConstruct
+    public void validateConfiguration() {
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET must be configured");
+        }
+        byte[] decoded = Decoders.BASE64.decode(jwtSecret);
+        if (decoded.length < 32) {
+            throw new IllegalStateException("JWT_SECRET must decode to at least 256 bits (32 bytes)");
+        }
+        boolean isDev = environment != null && Arrays.asList(environment.getActiveProfiles()).contains("dev");
+        if (!isDev && DEV_FALLBACK_SECRET.equals(jwtSecret)) {
+            throw new IllegalStateException("Default dev JWT_SECRET must not be used outside the 'dev' profile");
+        }
+    }
 
     private SecretKey getSigningKey() {
         byte[] keyBytes = Decoders.BASE64.decode(jwtSecret);

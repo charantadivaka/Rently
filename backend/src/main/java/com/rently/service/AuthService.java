@@ -79,7 +79,11 @@ public class AuthService {
         String email = tokenProvider.extractEmail(token);
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new BusinessException("User not found"));
-                
+
+        if (!user.isActive()) {
+            throw new UnauthorizedException("User account is disabled");
+        }
+
         String newAccessToken = tokenProvider.generateAccessTokenFromEmail(email);
         String newRefreshToken = tokenProvider.generateRefreshToken(email);
         

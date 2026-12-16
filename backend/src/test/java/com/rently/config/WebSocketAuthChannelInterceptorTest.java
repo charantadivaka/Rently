@@ -75,4 +75,26 @@ class WebSocketAuthChannelInterceptorTest {
 
         assertThrows(AccessDeniedException.class, () -> interceptor.preSend(msg, mock(MessageChannel.class)));
     }
+
+    @Test
+    void sendShouldRejectDirectTopicBroadcast() {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
+        accessor.setDestination("/topic/chat/42");
+        accessor.setUser(new UsernamePasswordAuthenticationToken(
+                "attacker@test.com", null, List.of(new SimpleGrantedAuthority("ROLE_RENTER"))));
+        Message<byte[]> msg = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        assertThrows(AccessDeniedException.class, () -> interceptor.preSend(msg, mock(MessageChannel.class)));
+    }
+
+    @Test
+    void sendShouldAllowAuthenticatedAppDestination() {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
+        accessor.setDestination("/app/chat.send");
+        accessor.setUser(new UsernamePasswordAuthenticationToken(
+                "renter@test.com", null, List.of(new SimpleGrantedAuthority("ROLE_RENTER"))));
+        Message<byte[]> msg = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        assertNotNull(interceptor.preSend(msg, mock(MessageChannel.class)));
+    }
 }
