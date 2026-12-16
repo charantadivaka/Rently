@@ -7,7 +7,7 @@
     "build": "ng build",
     "build:prod": "ng build --configuration production",
     "test": "node scripts/run-tests.mjs",
-    "lint": "ng lint"
+    "lint": "tsc --noEmit"
   },
   "private": true,
   "dependencies": {
