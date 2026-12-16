@@ -20,6 +20,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     Optional<Booking> findByBookingCode(String bookingCode);
 
+    @EntityGraph(attributePaths = {"renter", "owner"})
+    Optional<Booking> findWithParticipantsById(Long id);
+
     @EntityGraph(attributePaths = {"vehicle", "owner", "renter"})
     Page<Booking> findByRenterIdOrderByCreatedAtDesc(Long renterId, Pageable pageable);
 

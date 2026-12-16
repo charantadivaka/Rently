@@ -61,7 +61,7 @@ class TrackingServiceTest {
     @Test
     void getLiveLocationShouldRejectNonParticipant() {
         when(userRepository.findByEmail("outsider@test.com")).thenReturn(Optional.of(outsider));
-        when(bookingRepository.findById(10L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findWithParticipantsById(10L)).thenReturn(Optional.of(booking));
 
         assertThrows(ForbiddenException.class, () -> trackingService.getLiveLocation(10L, "outsider@test.com"));
     }
@@ -74,7 +74,7 @@ class TrackingServiceTest {
         req.setLng(new BigDecimal("77.5946"));
 
         when(userRepository.findByEmail("outsider@test.com")).thenReturn(Optional.of(outsider));
-        when(bookingRepository.findById(10L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findWithParticipantsById(10L)).thenReturn(Optional.of(booking));
 
         assertThrows(ForbiddenException.class, () -> trackingService.triggerSos(req, "outsider@test.com"));
     }
@@ -92,7 +92,7 @@ class TrackingServiceTest {
         doThrow(new RedisConnectionFailureException("Redis down")).when(valueOps).set(anyString(), any(), any());
 
         when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
-        when(bookingRepository.findById(10L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findWithParticipantsById(10L)).thenReturn(Optional.of(booking));
         when(sosEventRepository.findByBookingIdAndStatus(10L, "ACTIVE")).thenReturn(Optional.empty());
         when(sosEventRepository.save(any(SosEvent.class))).thenAnswer(inv -> {
             SosEvent s = inv.getArgument(0);
@@ -114,11 +114,26 @@ class TrackingServiceTest {
         req.setLat(new BigDecimal("12.9716"));
         req.setLng(new BigDecimal("77.5946"));
 
-        when(bookingRepository.findById(10L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findWithParticipantsById(10L)).thenReturn(Optional.of(booking));
         when(redisTemplate.opsForValue()).thenThrow(new RedisConnectionFailureException("Redis down"));
 
         trackingService.recordPing(req, "renter@test.com");
 
         verify(messagingTemplate).convertAndSend(eq("/topic/tracking/10"), any(Map.class));
+    }
+
+    @Test
+    void readMethodsDeclareReadOnlyTransactions() throws NoSuchMethodException {
+        org.springframework.transaction.annotation.Transactional recordPingTx =
+                TrackingService.class.getMethod("recordPing", GpsPingRequest.class, String.class)
+                        .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        org.springframework.transaction.annotation.Transactional liveLocTx =
+                TrackingService.class.getMethod("getLiveLocation", Long.class, String.class)
+                        .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+
+        assertNotNull(recordPingTx);
+        assertTrue(recordPingTx.readOnly());
+        assertNotNull(liveLocTx);
+        assertTrue(liveLocTx.readOnly());
     }
 }

@@ -42,8 +42,9 @@ public class TrackingService {
     private static final String TRACKING_KEY = "tracking:%d";
     private static final Duration TRACKING_TTL = Duration.ofMinutes(5);
 
+    @Transactional(readOnly = true)
     public void recordPing(GpsPingRequest req, String renterEmail) {
-        Booking booking = bookingRepository.findById(req.getBookingId())
+        Booking booking = bookingRepository.findWithParticipantsById(req.getBookingId())
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", req.getBookingId()));
 
         if (!booking.getRenter().getEmail().equals(renterEmail)) {
@@ -74,11 +75,12 @@ public class TrackingService {
         log.debug("GPS ping recorded for booking {}: lat={}, lng={}", req.getBookingId(), req.getLat(), req.getLng());
     }
 
+    @Transactional(readOnly = true)
     public Map<String, Object> getLiveLocation(Long bookingId, String userEmail) {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new BusinessException("User not found"));
 
-        Booking booking = bookingRepository.findById(bookingId)
+        Booking booking = bookingRepository.findWithParticipantsById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
 
         if (!isParticipantOrAdmin(booking, user)) {
@@ -109,7 +111,7 @@ public class TrackingService {
         User triggeredBy = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new BusinessException("User not found"));
 
-        Booking booking = bookingRepository.findById(req.getBookingId())
+        Booking booking = bookingRepository.findWithParticipantsById(req.getBookingId())
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", req.getBookingId()));
 
         if (!isParticipantOrAdmin(booking, triggeredBy)) {
