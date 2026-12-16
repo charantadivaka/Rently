@@ -233,32 +233,38 @@ public class BookingService {
     public Page<BookingResponse> getRenterBookings(String email, Pageable pageable) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
         Page<Booking> page = bookingRepository.findByRenterIdOrderByCreatedAtDesc(user.getId(), pageable);
-        java.util.Set<Long> reviewedIds = resolveReviewedBookingIds(user.getId(), page.getContent());
-        return page.map(b -> toResponse(b, reviewedIds.contains(b.getId())));
+        java.util.Map<Long, java.util.Set<String>> reviewedTypes = resolveReviewedTypesByBooking(user.getId(), page.getContent());
+        return page.map(b -> toResponse(b, user.getId(), reviewedTypes.getOrDefault(b.getId(), java.util.Set.of())));
     }
 
     @Transactional(readOnly = true)
     public Page<BookingResponse> getOwnerBookings(String email, Pageable pageable) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
         Page<Booking> page = bookingRepository.findByOwnerIdOrderByCreatedAtDesc(user.getId(), pageable);
-        java.util.Set<Long> reviewedIds = resolveReviewedBookingIds(user.getId(), page.getContent());
-        return page.map(b -> toResponse(b, reviewedIds.contains(b.getId())));
+        java.util.Map<Long, java.util.Set<String>> reviewedTypes = resolveReviewedTypesByBooking(user.getId(), page.getContent());
+        return page.map(b -> toResponse(b, user.getId(), reviewedTypes.getOrDefault(b.getId(), java.util.Set.of())));
     }
 
     @Transactional(readOnly = true)
     public BookingResponse getBookingById(Long bookingId, String email) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new BusinessException("User not found"));
         Booking booking = getAndValidateAccess(bookingId, user.getId());
-        java.util.Set<Long> reviewedIds = resolveReviewedBookingIds(user.getId(), java.util.List.of(booking));
-        return toResponse(booking, reviewedIds.contains(booking.getId()));
+        java.util.Map<Long, java.util.Set<String>> reviewedTypes = resolveReviewedTypesByBooking(user.getId(), java.util.List.of(booking));
+        return toResponse(booking, user.getId(), reviewedTypes.getOrDefault(booking.getId(), java.util.Set.of()));
     }
 
-    private java.util.Set<Long> resolveReviewedBookingIds(Long userId, java.util.List<Booking> bookings) {
+    private java.util.Map<Long, java.util.Set<String>> resolveReviewedTypesByBooking(Long userId, java.util.List<Booking> bookings) {
         if (bookings.isEmpty()) {
-            return java.util.Set.of();
+            return java.util.Map.of();
         }
         java.util.List<Long> bookingIds = bookings.stream().map(Booking::getId).toList();
-        return new java.util.HashSet<>(reviewRepository.findReviewedBookingIds(userId, bookingIds));
+        java.util.Map<Long, java.util.Set<String>> map = new java.util.HashMap<>();
+        for (Object[] row : reviewRepository.findSubmittedReviewTypes(userId, bookingIds)) {
+            Long id = (Long) row[0];
+            String reviewType = (String) row[1];
+            map.computeIfAbsent(id, k -> new java.util.HashSet<>()).add(reviewType);
+        }
+        return map;
     }
 
     // --- Helpers ---
@@ -299,10 +305,10 @@ public class BookingService {
     }
 
     private BookingResponse toResponse(Booking b) {
-        return toResponse(b, false);
+        return toResponse(b, null, java.util.Set.of());
     }
 
-    private BookingResponse toResponse(Booking b, boolean hasReviewed) {
+    private BookingResponse toResponse(Booking b, Long viewerUserId, java.util.Set<String> submittedTypes) {
         String primaryImg = b.getVehicle().getMediaList().stream()
                 .filter(VehicleMedia::isPrimary).map(VehicleMedia::getUrl)
                 .findFirst().orElse(null);
@@ -312,6 +318,15 @@ public class BookingService {
         if (b.getBaseAmount().compareTo(expectedBase) > 0) {
             surgeApplied = true;
         }
+
+        boolean hasReviewedVehicle = submittedTypes.contains("RENTER_TO_VEHICLE");
+        boolean isOwnerViewer = viewerUserId != null && b.getOwner().getId().equals(viewerUserId);
+        boolean hasReviewedUser = isOwnerViewer
+                ? submittedTypes.contains("OWNER_TO_RENTER")
+                : submittedTypes.contains("RENTER_TO_OWNER");
+        boolean hasReviewed = isOwnerViewer
+                ? hasReviewedUser
+                : (hasReviewedVehicle && hasReviewedUser);
 
         return BookingResponse.builder()
                 .id(b.getId())
@@ -328,6 +343,8 @@ public class BookingService {
                 .pickupLocation(b.getPickupLocation())
                 .surgePriceApplied(surgeApplied)
                 .hasReviewed(hasReviewed)
+                .hasReviewedVehicle(hasReviewedVehicle)
+                .hasReviewedUser(hasReviewedUser)
                 .vehicle(BookingResponse.VehicleSummary.builder()
                         .id(b.getVehicle().getId())
                         .brand(b.getVehicle().getBrand())

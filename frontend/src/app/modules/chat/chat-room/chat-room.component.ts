@@ -6,6 +6,7 @@ import { interval, Subscription } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { WebSocketService } from '../../../core/services/websocket.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { ToastService } from '../../../core/services/toast.service';
 import { Message } from '../../../core/models/models';
 
 @Component({
@@ -32,6 +33,14 @@ import { Message } from '../../../core/models/models';
       <!-- Messages -->
       <div class="messages-area" #scrollArea>
         <div class="container">
+          <div *ngIf="hasMoreHistory" class="load-more-wrap">
+            <button class="btn btn-ghost btn-sm" (click)="loadOlderMessages()" [disabled]="loadingMore">
+              {{ loadingMore ? 'Loading...' : '↑ Load older messages' }}
+            </button>
+          </div>
+
+          <div *ngIf="loadError" class="chat-error-banner">{{ loadError }}</div>
+
           <div *ngFor="let msg of messages"
                class="message-bubble"
                [class.own]="msg.senderId === currentUserId">
@@ -63,8 +72,8 @@ import { Message } from '../../../core/models/models';
               [(ngModel)]="newMessage"
               (keyup.enter)="sendMessage()"
               id="chat-message-input" />
-            <button class="btn btn-primary" (click)="sendMessage()" [disabled]="!newMessage.trim()">
-              Send ➤
+              <button class="btn btn-primary" (click)="sendMessage()" [disabled]="sending || !newMessage.trim()">
+              {{ sending ? 'Sending...' : 'Send ➤' }}
             </button>
           </div>
         </div>
@@ -98,6 +107,15 @@ import { Message } from '../../../core/models/models';
 
     .messages-area {
       flex: 1; overflow-y: auto; padding: 24px 0;
+    }
+    .load-more-wrap {
+      display: flex; justify-content: center; margin-bottom: 16px;
+    }
+    .chat-error-banner {
+      background: rgba(231, 76, 60, 0.12);
+      border: 1px solid rgba(231, 76, 60, 0.35);
+      color: var(--danger); padding: 10px 14px; border-radius: var(--radius-sm);
+      margin-bottom: 14px; text-align: center; font-size: 0.85rem;
     }
 
     .message-bubble {
@@ -151,6 +169,11 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewChecked {
   partnerName = 'Chat Partner';
   partnerInitial = '?';
   isOnline = false;
+  currentPage = 0;
+  hasMoreHistory = false;
+  loadingMore = false;
+  sending = false;
+  loadError = '';
 
   private subs = new Subscription();
   private shouldScrollToBottom = false;
@@ -159,7 +182,8 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewChecked {
     private route: ActivatedRoute,
     private api: ApiService,
     private ws: WebSocketService,
-    private auth: AuthService
+    private auth: AuthService,
+    private toast: ToastService
   ) {}
 
   ngOnInit(): void {
@@ -172,21 +196,32 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewChecked {
 
     // Load room metadata to display chat partner name
     this.subs.add(
-      this.api.getChatRooms().subscribe(rooms => {
-        const room = rooms.find(r => r.id === this.roomId);
-        if (room) {
-          const partner = room.owner.id === this.currentUserId ? room.renter : room.owner;
-          this.partnerName = partner?.name || 'Chat Partner';
-          this.partnerInitial = this.partnerName.charAt(0).toUpperCase() || '?';
-        }
+      this.api.getChatRooms().subscribe({
+        next: rooms => {
+          const room = rooms.find(r => r.id === this.roomId);
+          if (room) {
+            const partner = room.owner.id === this.currentUserId ? room.renter : room.owner;
+            this.partnerName = partner?.name || 'Chat Partner';
+            this.partnerInitial = this.partnerName.charAt(0).toUpperCase() || '?';
+          }
+        },
+        error: () => {}
       })
     );
 
-    // Load history
+    // Load latest history page (backend returns newest first) and reverse chronologically
     this.subs.add(
-      this.api.getMessages(this.roomId).subscribe(page => {
-        this.messages = page.content;
-        this.shouldScrollToBottom = true;
+      this.api.getMessages(this.roomId, 0).subscribe({
+        next: page => {
+          this.messages = [...page.content].reverse();
+          this.currentPage = page.number ?? 0;
+          this.hasMoreHistory = (page.number + 1) < page.totalPages;
+          this.loadError = '';
+          this.shouldScrollToBottom = true;
+        },
+        error: () => {
+          this.loadError = 'Unable to load chat history.';
+        }
       })
     );
 
@@ -220,18 +255,50 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewChecked {
     );
   }
 
-  sendMessage(): void {
-    if (!this.newMessage.trim()) return;
+  loadOlderMessages(): void {
+    if (this.loadingMore || !this.hasMoreHistory) return;
+    this.loadingMore = true;
+    const nextPage = this.currentPage + 1;
+    this.subs.add(
+      this.api.getMessages(this.roomId, nextPage).subscribe({
+        next: page => {
+          const existingIds = new Set(this.messages.map(m => m.id));
+          const olderChronological = [...page.content].reverse().filter(m => !existingIds.has(m.id));
+          this.messages = [...olderChronological, ...this.messages];
+          this.currentPage = page.number ?? nextPage;
+          this.hasMoreHistory = (page.number + 1) < page.totalPages;
+          this.loadingMore = false;
+        },
+        error: () => {
+          this.loadingMore = false;
+          this.toast.show('Could not load older messages.', 'error');
+        }
+      })
+    );
+  }
 
+  sendMessage(): void {
     const content = this.newMessage.trim();
+    if (!content || this.sending) return;
+
+    this.sending = true;
     this.newMessage = '';
 
     // Send via REST — the backend broadcasts to WebSocket subscribers
-    this.api.sendMessage(this.roomId, content).subscribe(msg => {
-      // Optimistically add only if WS hasn't already delivered it
-      if (!this.messages.some(m => m.id === msg.id)) {
-        this.messages.push(msg);
-        this.shouldScrollToBottom = true;
+    this.api.sendMessage(this.roomId, content).subscribe({
+      next: msg => {
+        this.sending = false;
+        if (!this.messages.some(m => m.id === msg.id)) {
+          this.messages.push(msg);
+          this.shouldScrollToBottom = true;
+        }
+      },
+      error: err => {
+        this.sending = false;
+        if (!this.newMessage.trim()) {
+          this.newMessage = content;
+        }
+        this.toast.show(err?.error?.message || 'Failed to send message.', 'error');
       }
     });
   }

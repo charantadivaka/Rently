@@ -2,6 +2,7 @@ package com.rently.service;
 
 import com.rently.dto.chat.MessageDto;
 import com.rently.dto.chat.SendMessageRequest;
+import com.rently.exception.BusinessException;
 import com.rently.exception.ForbiddenException;
 import com.rently.model.ChatRoom;
 import com.rently.model.Message;
@@ -102,5 +103,46 @@ class ChatServiceTest {
         chatService.updatePresence(7L, "renter@test.com");
 
         verify(valueOps).set("chat:room:7:user:2", "1", Duration.ofSeconds(30));
+    }
+
+    @Test
+    void sendMessageRejectsMissingRoomIdAndInactiveRoom() {
+        SendMessageRequest missingRoom = new SendMessageRequest();
+        missingRoom.setContent("Hello");
+        assertThrows(BusinessException.class, () -> chatService.sendMessage(missingRoom, "renter@test.com"));
+
+        User owner = User.builder().id(1L).email("owner@test.com").build();
+        User renter = User.builder().id(2L).email("renter@test.com").build();
+        ChatRoom inactive = ChatRoom.builder().id(8L).owner(owner).renter(renter).active(false).build();
+
+        SendMessageRequest inactiveReq = new SendMessageRequest();
+        inactiveReq.setRoomId(8L);
+        inactiveReq.setContent("Hi");
+
+        when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
+        when(chatRoomRepository.findById(8L)).thenReturn(Optional.of(inactive));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> chatService.sendMessage(inactiveReq, "renter@test.com"));
+        assertEquals("Chat room is inactive", ex.getMessage());
+        verify(messageRepository, never()).save(any());
+    }
+
+    @Test
+    void getRoomMessagesQueriesNewestFirst() {
+        User owner = User.builder().id(1L).name("Owner").email("owner@test.com").build();
+        User renter = User.builder().id(2L).name("Renter").email("renter@test.com").build();
+        ChatRoom room = ChatRoom.builder().id(7L).owner(owner).renter(renter).build();
+        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(0, 30);
+
+        when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
+        when(chatRoomRepository.findById(7L)).thenReturn(Optional.of(room));
+        when(messageRepository.findByRoomIdAndDeletedFalseOrderBySentAtDesc(7L, pageable))
+                .thenReturn(org.springframework.data.domain.Page.empty(pageable));
+
+        chatService.getRoomMessages(7L, "renter@test.com", pageable);
+
+        verify(messageRepository).markAllAsRead(7L, 2L);
+        verify(messageRepository).findByRoomIdAndDeletedFalseOrderBySentAtDesc(7L, pageable);
     }
 }

@@ -363,4 +363,29 @@ class BookingServiceTest {
                 () -> bookingService.completeRide(7L, "owner@test.com"));
         assertTrue(ex.getMessage().contains("Post-ride inspection"));
     }
+
+    @Test
+    void testGetBookingByIdSplitsReviewedFlagsForRenter() {
+        Booking completed = Booking.builder()
+                .id(77L)
+                .bookingCode("RNT-REV")
+                .vehicle(vehicle)
+                .owner(owner)
+                .renter(renter)
+                .status(BookingStatus.COMPLETED)
+                .totalHours(new BigDecimal("2.00"))
+                .baseAmount(new BigDecimal("200.00"))
+                .build();
+
+        when(userRepository.findByEmail("renter@test.com")).thenReturn(Optional.of(renter));
+        when(bookingRepository.findById(77L)).thenReturn(Optional.of(completed));
+        when(reviewRepository.findSubmittedReviewTypes(1L, java.util.List.of(77L)))
+                .thenReturn(java.util.List.<Object[]>of(new Object[]{77L, "RENTER_TO_VEHICLE"}));
+
+        BookingResponse resp = bookingService.getBookingById(77L, "renter@test.com");
+
+        assertTrue(resp.isHasReviewedVehicle());
+        assertFalse(resp.isHasReviewedUser());
+        assertFalse(resp.isHasReviewed());
+    }
 }

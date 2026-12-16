@@ -22,6 +22,8 @@ public class BookingResponse {
     private String pickupLocation;
     private boolean surgePriceApplied;
     private boolean hasReviewed;
+    private boolean hasReviewedVehicle;
+    private boolean hasReviewedUser;
     private VehicleSummary vehicle;
     private UserSummary owner;
     private UserSummary renter;

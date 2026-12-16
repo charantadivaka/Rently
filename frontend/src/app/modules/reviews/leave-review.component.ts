@@ -1,10 +1,54 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
-import { ReviewRequest } from '../../core/models/models';
+import { AuthService } from '../../core/services/auth.service';
+import { Booking, ReviewRequest } from '../../core/models/models';
+
+export interface ReviewTypeOption {
+  value: ReviewRequest['reviewType'];
+  label: string;
+  disabled: boolean;
+}
+
+export function resolveReviewOptions(booking: Booking, currentUserId: number): ReviewTypeOption[] {
+  const isOwner = booking.owner?.id === currentUserId;
+  const isRenter = booking.renter?.id === currentUserId;
+
+  if (isOwner) {
+    return [
+      {
+        value: 'OWNER_TO_RENTER',
+        label: `Rate Renter (${booking.renter?.name || 'Renter'})`,
+        disabled: Boolean(booking.hasReviewedUser)
+      }
+    ];
+  }
+
+  if (isRenter) {
+    return [
+      {
+        value: 'RENTER_TO_VEHICLE',
+        label: `Rate Vehicle (${booking.vehicle?.brand || ''} ${booking.vehicle?.model || ''})`.trim(),
+        disabled: Boolean(booking.hasReviewedVehicle)
+      },
+      {
+        value: 'RENTER_TO_OWNER',
+        label: `Rate Owner (${booking.owner?.name || 'Owner'})`,
+        disabled: Boolean(booking.hasReviewedUser)
+      }
+    ];
+  }
+
+  return [
+    { value: 'RENTER_TO_VEHICLE', label: 'Rate Vehicle', disabled: false },
+    { value: 'RENTER_TO_OWNER', label: 'Rate Owner', disabled: false },
+    { value: 'OWNER_TO_RENTER', label: 'Rate Renter', disabled: false }
+  ];
+}
 
 @Component({
   selector: 'app-leave-review',
@@ -14,15 +58,23 @@ import { ReviewRequest } from '../../core/models/models';
     <div class="container review-container page-transition">
       <div class="card p-4 mx-auto max-w-lg">
         <h2>Leave a Review</h2>
-        <p class="text-secondary mb-4">Rate your experience for booking #{{ bookingId }}</p>
+        <p class="text-secondary mb-4">
+          Rate your experience for booking {{ booking ? booking.bookingCode : '#' + bookingId }}
+        </p>
 
-        <form (ngSubmit)="submit()" #reviewForm="ngForm">
+        <div *ngIf="loading" class="text-secondary mb-4">Loading booking details...</div>
+
+        <div *ngIf="!loading && allReviewed" class="alert-info mb-4">
+          You have already submitted all available reviews for this booking.
+        </div>
+
+        <form *ngIf="!loading" (ngSubmit)="submit()" #reviewForm="ngForm">
           <div class="form-group mb-4">
             <label class="form-label">Review Type</label>
             <select class="form-control" [(ngModel)]="reviewData.reviewType" name="reviewType" required>
-              <option value="RENTER_TO_VEHICLE">Rate Vehicle</option>
-              <option value="RENTER_TO_OWNER">Rate Owner</option>
-              <option value="OWNER_TO_RENTER">Rate Renter</option>
+              <option *ngFor="let opt of reviewOptions" [value]="opt.value" [disabled]="opt.disabled">
+                {{ opt.label }}{{ opt.disabled ? ' (Already Reviewed)' : '' }}
+              </option>
             </select>
           </div>
 
@@ -44,7 +96,8 @@ import { ReviewRequest } from '../../core/models/models';
 
           <div class="actions flex gap-3 mt-4">
             <button type="button" class="btn btn-outline flex-1" (click)="cancel()">Cancel</button>
-            <button type="submit" class="btn btn-primary flex-1" [disabled]="reviewForm.invalid || submitting || reviewData.rating === 0">
+            <button type="submit" class="btn btn-primary flex-1"
+                    [disabled]="reviewForm.invalid || submitting || allReviewed || reviewData.rating === 0">
               {{ submitting ? 'Submitting...' : 'Submit Review' }}
             </button>
           </div>
@@ -63,19 +116,29 @@ import { ReviewRequest } from '../../core/models/models';
     .star { color: var(--glass-border); transition: color 0.2s; }
     .star.active { color: #f1c40f; }
     .star:hover { transform: scale(1.1); }
+    .alert-info {
+      padding: 12px 14px; border-radius: 8px;
+      background: rgba(46, 204, 113, 0.12); color: #2ecc71; font-size: 0.9rem;
+    }
     
     .flex-1 { flex: 1; }
   `]
 })
 export class LeaveReviewComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   route = inject(ActivatedRoute);
   router = inject(Router);
   api = inject(ApiService);
   toast = inject(ToastService);
+  auth = inject(AuthService);
 
   bookingId!: number;
+  booking: Booking | null = null;
+  loading = true;
   submitting = false;
-  
+  reviewOptions: ReviewTypeOption[] = [];
+  allReviewed = false;
+
   reviewData: ReviewRequest = {
     bookingId: 0,
     rating: 0,
@@ -88,10 +151,41 @@ export class LeaveReviewComponent implements OnInit {
     if (idParam) {
       this.bookingId = parseInt(idParam, 10);
       this.reviewData.bookingId = this.bookingId;
+      this.loadBookingContext();
     } else {
       this.toast.show('Invalid booking ID for review', 'error');
       this.router.navigate(['/bookings']);
     }
+  }
+
+  private loadBookingContext(): void {
+    const fallbackType: ReviewRequest['reviewType'] =
+      this.auth.isOwner && !this.auth.currentUser?.role?.includes('RENTER')
+        ? 'OWNER_TO_RENTER'
+        : 'RENTER_TO_VEHICLE';
+
+    this.api.getBookingById(this.bookingId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: booking => {
+          this.booking = booking;
+          const uid = this.auth.currentUser?.id ?? 0;
+          this.reviewOptions = resolveReviewOptions(booking, uid);
+          const firstAvailable = this.reviewOptions.find(opt => !opt.disabled);
+          if (firstAvailable) {
+            this.reviewData.reviewType = firstAvailable.value;
+            this.allReviewed = false;
+          } else {
+            this.allReviewed = true;
+          }
+          this.loading = false;
+        },
+        error: () => {
+          this.reviewOptions = resolveReviewOptions({} as Booking, 0);
+          this.reviewData.reviewType = fallbackType;
+          this.loading = false;
+        }
+      });
   }
 
   setRating(rating: number): void {

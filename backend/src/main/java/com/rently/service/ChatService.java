@@ -53,6 +53,10 @@ public class ChatService {
 
     @Transactional
     public MessageDto sendMessage(SendMessageRequest req, String senderEmail) {
+        if (req.getRoomId() == null) {
+            throw new BusinessException("Chat room ID is required");
+        }
+
         User sender = userRepository.findByEmail(senderEmail)
                 .orElseThrow(() -> new BusinessException("User not found"));
 
@@ -61,6 +65,10 @@ public class ChatService {
 
         if (!isParticipant(room, sender.getId())) {
             throw new BusinessException("Not a participant in this chat room");
+        }
+
+        if (!room.isActive()) {
+            throw new BusinessException("Chat room is inactive");
         }
 
         Message message = Message.builder()
@@ -103,7 +111,7 @@ public class ChatService {
         }
 
         messageRepository.markAllAsRead(roomId, user.getId());
-        return messageRepository.findByRoomIdAndDeletedFalseOrderBySentAtAsc(roomId, pageable).map(this::toDto);
+        return messageRepository.findByRoomIdAndDeletedFalseOrderBySentAtDesc(roomId, pageable).map(this::toDto);
     }
 
     @Transactional(readOnly = true)
